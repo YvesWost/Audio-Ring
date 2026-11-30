@@ -466,6 +466,10 @@ void network_manager::fill_udp_peer(int id, asio::ip::udp::endpoint udp_peer)
         return;
     }
 
+    if (it->second->has_udp_peer && it->second->udp_peer == udp_peer) {
+        return; // periodic keepalive from the client, nothing to update
+    }
+
     it->second->udp_peer = udp_peer;
     it->second->has_udp_peer = true;
     spdlog::info("{} fill udp peer id:{} tcp://{} udp://{}", __func__, id, it->first->remote_endpoint(), udp_peer);

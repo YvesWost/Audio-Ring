@@ -49,11 +49,13 @@ import io.github.mkckr0.audio_share_app.model.getResourceUri
 import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.pb.Client
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
@@ -88,6 +90,7 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
     private val audioTrack get() = _audioTrack!!
 
     private var _loudnessEnhancer: LoudnessEnhancer? = null
+    private var configJob: Job? = null
     private val loudnessEnhancer get() = _loudnessEnhancer!!
 
     private val scope: CoroutineScope = MainScope()
@@ -240,6 +243,11 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                 )).toInt()
             Log.i(tag, "buffer scale: $bufferScale")
 
+            _loudnessEnhancer?.run {
+                release()
+            }
+            _loudnessEnhancer = null
+
             _audioTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -274,6 +282,31 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             }
 
             audioTrack.play()
+            observeAudioConfig()
+        }
+
+        private fun observeAudioConfig() {
+            configJob?.cancel()
+            configJob = scope.launch {
+                context.audioConfigDataStore.data.collect { prefs ->
+                    val track = _audioTrack ?: return@collect
+
+                    val volume = prefs[floatPreferencesKey(AudioConfigKeys.VOLUME)]
+                        ?: context.getFloat(R.string.default_volume)
+                    track.setVolume(volume)
+
+                    val gain = (prefs[floatPreferencesKey(AudioConfigKeys.LOUDNESS_ENHANCER)]
+                        ?: context.getFloat(R.string.default_loudness_enhancer)).toInt()
+                    if (gain <= 0) {
+                        _loudnessEnhancer?.setEnabled(false)
+                        return@collect
+                    }
+                    val enhancer = _loudnessEnhancer
+                        ?: LoudnessEnhancer(track.audioSessionId).also { _loudnessEnhancer = it }
+                    enhancer.setTargetGain(gain)
+                    enhancer.setEnabled(true)
+                }
+            }
         }
 
         override suspend fun onPlaybackStarted() {
