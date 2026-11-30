@@ -38,6 +38,7 @@ void CServerTabPanel::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_COMBO_HOST, m_comboBoxHost);
     DDX_Control(pDX, IDC_EDIT_PORT, m_editPort);
     DDX_Control(pDX, IDC_COMBO_AUDIO_ENDPOINT, m_comboBoxAudioEndpoint);
+    DDX_Control(pDX, IDC_COMBO_PLAYBACK, m_comboBoxPlayback);
     DDX_Control(pDX, IDC_BUTTON_SERVER, m_buttonServer);
     DDX_Control(pDX, IDC_BUTTON_RESET, m_buttonReset);
     DDX_Control(pDX, IDC_COMBO_ENCODING, m_comboEncoding);
@@ -141,6 +142,38 @@ void CServerTabPanel::OnBnClickedButtonReset()
         }
     }
 
+    // playback device list (phone -> PC)
+    {
+        for (int nIndex = m_comboBoxPlayback.GetCount() - 1; nIndex >= 0; --nIndex) {
+            free(m_comboBoxPlayback.GetItemDataPtr(nIndex));
+        }
+        m_comboBoxPlayback.ResetContent();
+
+        int nDefaultIndex = m_comboBoxPlayback.AddString(defaultString);
+        m_comboBoxPlayback.SetItemDataPtr(nDefaultIndex, _wcsdup(L"default"));
+
+        auto endpoint_list = m_audio_manager->get_endpoint_list();
+        for (auto&& [id, name] : endpoint_list) {
+            // capture: entries are recording devices, not usable for playback
+            if (id.rfind("capture:", 0) == 0) {
+                continue;
+            }
+            int nIndex = m_comboBoxPlayback.AddString(mbs_to_wchars(name).c_str());
+            m_comboBoxPlayback.SetItemDataPtr(nIndex, _wcsdup(mbs_to_wchars(id).c_str()));
+        }
+
+        auto configPlayback = theApp.GetProfileStringW(L"Network", L"playback", L"default");
+        for (int nIndex = 0; nIndex < m_comboBoxPlayback.GetCount(); ++nIndex) {
+            if (configPlayback == (LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(nIndex)) {
+                m_comboBoxPlayback.SetCurSel(nIndex);
+                break;
+            }
+        }
+        if (m_comboBoxPlayback.GetCurSel() == CB_ERR) {
+            m_comboBoxPlayback.SetCurSel(nDefaultIndex);
+        }
+    }
+
     // encoding list
     {
         m_comboEncoding.ResetContent();
@@ -209,6 +242,13 @@ void CServerTabPanel::OnBnClickedStartServer()
         EnableInputControls(false);
         m_buttonServer.EnableWindow(false);
 
+        audio_manager::playback_config playback_config;
+        if (m_comboBoxPlayback.GetCurSel() != CB_ERR) {
+            playback_config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(m_comboBoxPlayback.GetCurSel()));
+        }
+        m_audio_manager->set_playback_config(playback_config);
+        theApp.WriteProfileStringW(L"Network", L"playback", mbs_to_wchars(playback_config.endpoint_id).c_str());
+
         audio_manager::capture_config config;
         config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(m_comboBoxAudioEndpoint.GetCurSel()));
         config.encoding = (audio_manager::encoding_t)m_comboEncoding.GetItemData(m_comboEncoding.GetCurSel());
@@ -261,6 +301,7 @@ void CServerTabPanel::EnableInputControls(bool bEnable)
     m_editPort.EnableWindow(bEnable);
     m_editMtu.EnableWindow(bEnable);
     m_comboBoxAudioEndpoint.EnableWindow(bEnable);
+    m_comboBoxPlayback.EnableWindow(bEnable);
     m_buttonReset.EnableWindow(bEnable);
     m_comboEncoding.EnableWindow(bEnable);
     m_buttonSoundPanel.EnableWindow(bEnable);

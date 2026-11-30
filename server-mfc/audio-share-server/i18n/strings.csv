@@ -8,6 +8,9 @@ comment,English (United States),"Chinese (Simplified, China)"
 ,Port,端口
 ,Capture,捕获
 ,Audio Endpoint,音频端点
+,Playback (phone to PC),播放（手机 → 电脑）
+,Device,设备
+,MTU,MTU
 ,Start Server,启动服务器
 ,Stop Server,关闭服务器
 ,Action,动作

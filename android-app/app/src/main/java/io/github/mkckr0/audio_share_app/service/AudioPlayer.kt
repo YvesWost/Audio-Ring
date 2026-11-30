@@ -285,9 +285,31 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             message = context.getString(R.string.label_started)
         }
 
+        private val prebuffer = java.io.ByteArrayOutputStream()
+        private var prebuffering = true
+        private var prebufferLimit = 0
+
         override suspend fun onReceiveAudioData(audioData: ByteBuffer) {
-//            Log.d(tag, "${audioData.remaining()}")
-            audioTrack.write(audioData, audioData.remaining(), AudioTrack.WRITE_NON_BLOCKING)
+            val bytes = ByteArray(audioData.remaining())
+            audioData.get(bytes)
+
+            if (prebuffering) {
+                if (prebufferLimit == 0) {
+                    // 60 ms of audio absorbs the jitter of tunnels and Wi-Fi
+                    prebufferLimit = maxOf(4096, audioTrack.sampleRate * audioTrack.channelCount * 2 * 60 / 1000)
+                }
+                prebuffer.write(bytes)
+                if (prebuffer.size() < prebufferLimit) {
+                    return
+                }
+                val pending = prebuffer.toByteArray()
+                prebuffer.reset()
+                prebuffering = false
+                audioTrack.write(pending, 0, pending.size, AudioTrack.WRITE_NON_BLOCKING)
+                return
+            }
+
+            audioTrack.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING)
         }
 
         override suspend fun onError(message: String?, cause: Throwable?) {

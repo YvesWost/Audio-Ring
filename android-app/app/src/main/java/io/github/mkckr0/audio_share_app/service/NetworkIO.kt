@@ -76,3 +76,19 @@ suspend fun DatagramReadChannel.readByteBuffer(): ByteBuffer {
     return ByteBuffer.wrap(receive().packet.readByteArray())
 }
 
+const val UDP_HEADER_SIZE = 16
+
+/**
+ * Reads one audio datagram and strips the 16 byte header
+ * (stream id, sequence, timestamp) added by the duplex protocol.
+ */
+suspend fun DatagramReadChannel.readAudioPayload(): ByteBuffer {
+    val packet = receive().packet.readByteArray()
+    if (packet.size <= UDP_HEADER_SIZE) {
+        return ByteBuffer.allocate(0)
+    }
+    return ByteBuffer.wrap(packet, UDP_HEADER_SIZE, packet.size - UDP_HEADER_SIZE)
+        .slice()
+        .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+}
+

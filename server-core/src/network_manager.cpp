@@ -17,10 +17,12 @@
 #include "network_manager.hpp"
 #include "formatter.hpp"
 #include "audio_manager.hpp"
+#include <atomic>
 
 #include <list>
 #include <ranges>
 #include <coroutine>
+#include <cstring>
 #include <stdexcept>
 
 #ifdef _WINDOWS
@@ -196,6 +198,7 @@ void network_manager::stop_server()
     }
     _net_thread.join();
     _audio_manager->stop();
+    _capture_up_id = 0;
     _playing_peer_list.clear();
     _udp_server = nullptr;
     _ioc = nullptr;
@@ -258,6 +261,41 @@ asio::awaitable<void> network_manager::read_loop(std::shared_ptr<tcp_socket> pee
                 break;
             }
             asio::co_spawn(*_ioc, heartbeat_loop(peer), asio::detached);
+        } else if (cmd == cmd_t::cmd_start_capture) {
+            uint32_t size = 0;
+            auto [ec, _] = co_await asio::async_read(*peer, asio::buffer(&size, sizeof(size)));
+            if (ec || size == 0 || size > 4096) {
+                close_session(peer);
+                break;
+            }
+            std::string buf(size, '\0');
+            std::tie(ec, _) = co_await asio::async_read(*peer, asio::buffer(buf));
+            if (ec) {
+                close_session(peer);
+                break;
+            }
+            audio_manager::AudioFormat format;
+            int id = 0;
+            if (format.ParseFromString(buf)) {
+                id = add_capture_peer(peer, format.sample_rate(), format.channels(), format.encoding());
+            } else {
+                spdlog::error("{} invalid audio format", __func__);
+            }
+            std::array<asio::const_buffer, 2> buffers = {
+                asio::buffer(&cmd, sizeof(cmd)),
+                asio::buffer(&id, sizeof(id)),
+            };
+            std::tie(ec, _) = co_await asio::async_write(*peer, buffers);
+            if (ec) {
+                close_session(peer);
+                break;
+            }
+        } else if (cmd == cmd_t::cmd_stop_capture) {
+            auto it = _playing_peer_list.find(peer);
+            if (it != _playing_peer_list.end() && it->second->up_id != 0) {
+                remove_capture_peer(it->second->up_id);
+                it->second->up_id = 0;
+            }
         } else if (cmd == cmd_t::cmd_heartbeat) {
             auto it = _playing_peer_list.find(peer);
             if (it != _playing_peer_list.end()) {
@@ -336,22 +374,52 @@ asio::awaitable<void> network_manager::accept_tcp_loop(tcp_acceptor acceptor)
 
 asio::awaitable<void> network_manager::accept_udp_loop()
 {
+    std::array<uint8_t, 65536> buffer{};
     while (true) {
-        int id = 0;
         ip::udp::endpoint udp_peer;
-        auto [ec, _] = co_await _udp_server->async_receive_from(asio::buffer(&id, sizeof(id)), udp_peer);
+        auto [ec, size] = co_await _udp_server->async_receive_from(asio::buffer(buffer), udp_peer);
         if (ec) {
             spdlog::info("{} {}", __func__, ec);
             co_return;
         }
 
-        fill_udp_peer(id, udp_peer);
+        // A 4 byte datagram is the legacy "bind downlink" message: it only
+        // carries the stream id so the server learns the return address.
+        if (size == sizeof(int)) {
+            int id = 0;
+            std::memcpy(&id, buffer.data(), sizeof(id));
+            fill_udp_peer(id, udp_peer);
+            continue;
+        }
+
+        // Everything else is an uplink audio datagram: header + PCM.
+        if (size <= sizeof(audio_share::udp_header)) {
+            continue;
+        }
+        audio_share::udp_header header{};
+        std::memcpy(&header, buffer.data(), sizeof(header));
+        if (header.stream_id <= 0) {
+            continue;
+        }
+        if (find_capture_peer(header.stream_id)) {
+            // One line on the first uplink datagram makes it obvious that the
+            // phone-to-PC direction really started, without spamming the log.
+            static std::atomic<bool> uplink_logged{false};
+            if (!uplink_logged.exchange(true)) {
+                spdlog::info("uplink audio from {}", udp_peer);
+            }
+            _audio_manager->push_playback_audio(buffer.data() + sizeof(header), size - sizeof(header));
+        }
     }
 }
 
 auto network_manager::close_session(std::shared_ptr<tcp_socket>& peer) -> playing_peer_list_t::iterator
 {
     spdlog::info("close {}", peer->remote_endpoint());
+    auto found = _playing_peer_list.find(peer);
+    if (found != _playing_peer_list.end() && found->second->up_id != 0) {
+        remove_capture_peer(found->second->up_id);
+    }
     auto it = remove_playing_peer(peer);
     peer->shutdown(ip::tcp::socket::shutdown_both);
     peer->close();
@@ -399,7 +467,79 @@ void network_manager::fill_udp_peer(int id, asio::ip::udp::endpoint udp_peer)
     }
 
     it->second->udp_peer = udp_peer;
+    it->second->has_udp_peer = true;
     spdlog::info("{} fill udp peer id:{} tcp://{} udp://{}", __func__, id, it->first->remote_endpoint(), udp_peer);
+}
+
+int network_manager::add_capture_peer(std::shared_ptr<tcp_socket>& peer, int sample_rate, int channels, int encoding)
+{
+    auto it = _playing_peer_list.find(peer);
+    if (it == _playing_peer_list.end()) {
+        // The phone opens a second TCP connection just for the uplink. Register
+        // it here; the downlink broadcast skips peers that never sent a UDP
+        // address, so it will not receive audio it did not ask for.
+        if (add_playing_peer(peer) <= 0) {
+            return 0;
+        }
+        it = _playing_peer_list.find(peer);
+    }
+
+    if (encoding != audio_manager::AudioFormat::ENCODING_PCM_16BIT || channels != 2 || sample_rate < 8000 || sample_rate > 192000) {
+        spdlog::error("{} unsupported uplink format: encoding={} channels={} sample_rate={}", __func__, encoding, channels, sample_rate);
+        return 0;
+    }
+
+    if (_capture_up_id != 0) {
+        auto owner = find_capture_peer(_capture_up_id);
+        if (owner && owner.get() != it->second.get()) {
+            spdlog::error("{} another client is already sending audio", __func__);
+            return 0;
+        }
+        remove_capture_peer(_capture_up_id);
+    }
+
+    try {
+        _audio_manager->start_playback(sample_rate, channels);
+    } catch (const std::exception& e) {
+        spdlog::error("{} start playback failed: {}", __func__, e.what());
+        return 0;
+    }
+
+    static int g_up_id = 0;
+    int id = ++g_up_id;
+    it->second->up_id = id;
+    _capture_up_id = id;
+    spdlog::info("capture stream {} started: {} Hz, {} ch, from {}", id, sample_rate, channels, peer->remote_endpoint());
+    return id;
+}
+
+void network_manager::remove_capture_peer(int up_id)
+{
+    if (up_id == 0 || up_id != _capture_up_id) {
+        return;
+    }
+
+    _audio_manager->stop_playback();
+    for (auto& [peer, info] : _playing_peer_list) {
+        if (info->up_id == up_id) {
+            info->up_id = 0;
+        }
+    }
+    _capture_up_id = 0;
+    spdlog::info("capture stream {} stopped", up_id);
+}
+
+std::shared_ptr<network_manager::peer_info_t> network_manager::find_capture_peer(int up_id)
+{
+    if (up_id == 0) {
+        return nullptr;
+    }
+    for (auto& [peer, info] : _playing_peer_list) {
+        if (info->up_id == up_id) {
+            return info;
+        }
+    }
+    return nullptr;
 }
 
 void network_manager::broadcast_audio_data(const char* data, size_t count, int block_align)
@@ -428,10 +568,25 @@ void network_manager::broadcast_audio_data(const char* data, size_t count, int b
         begin_pos += real_seg_size;
     }
 
-    asio::post(*_ioc, [seg_list = std::move(seg_list), self = shared_from_this()] {
+    auto timestamp_ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+
+    asio::post(*_ioc, [seg_list = std::move(seg_list), self = shared_from_this(), timestamp_ns] {
         for (const auto& seg : seg_list) {
             for (auto& [peer, info] : self->_playing_peer_list) {
-                self->_udp_server->async_send_to(asio::buffer(*seg), info->udp_peer, [seg](const asio::error_code& ec, std::size_t bytes_transferred) { });
+                if (!info->has_udp_peer) {
+                    continue;
+                }
+                auto header = std::make_shared<audio_share::udp_header>();
+                header->stream_id = info->id;
+                header->seq = info->down_seq++;
+                header->timestamp_ns = timestamp_ns;
+                std::array<asio::const_buffer, 2> buffers = {
+                    asio::buffer(header.get(), sizeof(*header)),
+                    asio::buffer(*seg),
+                };
+                self->_udp_server->async_send_to(buffers, info->udp_peer, [seg, header](const asio::error_code&, std::size_t) { });
             }
         }
     });

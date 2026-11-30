@@ -16,15 +16,25 @@
 
 package io.github.mkckr0.audio_share_app.ui.screen
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BatterySaver
@@ -32,6 +42,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayCircle
@@ -40,15 +51,27 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -59,8 +82,13 @@ import androidx.work.WorkManager
 import io.github.mkckr0.audio_share_app.BuildConfig
 import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.model.AppSettingsKeys
+import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
+import io.github.mkckr0.audio_share_app.model.SendSource
 import io.github.mkckr0.audio_share_app.model.WorkName
+import io.github.mkckr0.audio_share_app.model.appSettingsDataStore
+import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.model.getBoolean
+import io.github.mkckr0.audio_share_app.model.getInteger
 import io.github.mkckr0.audio_share_app.ui.base.EditTextPreference
 import io.github.mkckr0.audio_share_app.ui.base.Preference
 import io.github.mkckr0.audio_share_app.ui.base.PreferenceCategory
@@ -69,7 +97,10 @@ import io.github.mkckr0.audio_share_app.ui.base.SwitchPreference
 import io.github.mkckr0.audio_share_app.ui.base.rememberIntent
 import io.github.mkckr0.audio_share_app.ui.theme.AppTheme
 import io.github.mkckr0.audio_share_app.ui.theme.isDynamicColorFromWallpaperAvailable
+import io.github.mkckr0.audio_share_app.service.CaptureService
 import io.github.mkckr0.audio_share_app.ui.theme.parseColor
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import io.github.mkckr0.audio_share_app.worker.UpdateWorker
 import java.util.concurrent.TimeUnit
 
@@ -97,6 +128,146 @@ fun SettingsScreen() {
                 defaultValue = context.getBoolean(R.bool.default_start_playback_when_app_start)
             )
         }
+
+        PreferenceCategory(context.getString(R.string.label_send_to_pc)) {
+            val scope = rememberCoroutineScope()
+            var sendSource by remember { mutableStateOf(SendSource.OFF) }
+            var showSendDialog by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                sendSource = context.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
+                    ?: SendSource.OFF
+            }
+
+            val startCapture = { source: String, data: Intent?, resultCode: Int ->
+                scope.launch {
+                    val network = context.networkConfigDataStore.data.first()
+                    val host = network[stringPreferencesKey(NetworkConfigKeys.HOST)]
+                        ?: context.getString(R.string.default_host)
+                    val port = network[intPreferencesKey(NetworkConfigKeys.PORT)]
+                        ?: context.getInteger(R.integer.default_port)
+                    val intent = Intent(context, CaptureService::class.java).apply {
+                        action = CaptureService.ACTION_START
+                        putExtra(CaptureService.EXTRA_SOURCE, source)
+                        putExtra(CaptureService.EXTRA_HOST, host)
+                        putExtra(CaptureService.EXTRA_PORT, port)
+                        if (data != null) {
+                            putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
+                            putExtra(CaptureService.EXTRA_RESULT_DATA, data)
+                        }
+                    }
+                    ContextCompat.startForegroundService(context, intent)
+                    context.appSettingsDataStore.edit { preferences ->
+                        preferences[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)] = source
+                    }
+                    sendSource = source
+                }
+            }
+
+            val stopCapture = {
+                context.startService(Intent(context, CaptureService::class.java).apply {
+                    action = CaptureService.ACTION_STOP
+                })
+                scope.launch {
+                    context.appSettingsDataStore.edit { preferences ->
+                        preferences[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)] = SendSource.OFF
+                    }
+                    sendSource = SendSource.OFF
+                }
+            }
+
+            val micPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    startCapture(CaptureService.SOURCE_MIC, null, 0)
+                } else {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.label_mic_permission_denied),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            val projectionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val data = result.data
+                if (result.resultCode == Activity.RESULT_OK && data != null) {
+                    startCapture(CaptureService.SOURCE_INTERNAL, data, result.resultCode)
+                }
+            }
+
+            val chooseSource = { value: String ->
+                showSendDialog = false
+                when (value) {
+                    SendSource.MIC -> {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            startCapture(CaptureService.SOURCE_MIC, null, 0)
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+
+                    SendSource.INTERNAL -> {
+                        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        projectionLauncher.launch(manager.createScreenCaptureIntent())
+                    }
+
+                    else -> stopCapture()
+                }
+            }
+
+            Preference(
+                icon = Icons.Default.Mic,
+                title = context.getString(R.string.label_send_source),
+                summary = when (sendSource) {
+                    SendSource.MIC -> context.getString(R.string.label_send_source_mic)
+                    SendSource.INTERNAL -> context.getString(R.string.label_send_source_internal)
+                    else -> context.getString(R.string.label_send_source_off)
+                },
+                onClick = { showSendDialog = true }
+            )
+
+            if (showSendDialog) {
+                AlertDialog(
+                    onDismissRequest = { showSendDialog = false },
+                    title = { Text(context.getString(R.string.label_send_source)) },
+                    text = {
+                        Column {
+                            listOf(
+                                SendSource.OFF to context.getString(R.string.label_send_source_off),
+                                SendSource.MIC to context.getString(R.string.label_send_source_mic),
+                                SendSource.INTERNAL to context.getString(R.string.label_send_source_internal)
+                            ).forEach { item ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { chooseSource(item.first) }
+                                ) {
+                                    RadioButton(
+                                        selected = sendSource == item.first,
+                                        onClick = { chooseSource(item.first) }
+                                    )
+                                    Text(item.second)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showSendDialog = false }) {
+                            Text(context.getString(android.R.string.ok))
+                        }
+                    }
+                )
+            }
+        }
+
 
         val getBatteryOptimizationState = {
             val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager

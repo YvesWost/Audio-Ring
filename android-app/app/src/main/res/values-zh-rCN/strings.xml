@@ -52,4 +52,13 @@
     <string name="label_timeout">连接超时</string>
     <string name="label_unresolved_address">无法解析的地址</string>
     <string name="label_connecting">正在连接</string>
+    <string name="label_send_to_pc">向电脑发送声音</string>
+    <string name="label_send_source">声音来源</string>
+    <string name="label_send_source_off">关闭</string>
+    <string name="label_send_source_mic">麦克风</string>
+    <string name="label_send_source_internal">设备声音</string>
+    <string name="label_mic_permission_denied">未授予麦克风权限</string>
+    <string name="label_capture_channel">声音发送</string>
+    <string name="label_capture_title">正在向电脑发送声音</string>
+    <string name="label_capture_text">点击打开 Audio Share</string>
 </resources>

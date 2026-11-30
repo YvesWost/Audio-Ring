@@ -52,4 +52,13 @@
     <string name="label_timeout">Connect timeout</string>
     <string name="label_unresolved_address">Unresolved address</string>
     <string name="label_connecting">Connecting</string>
+    <string name="label_send_to_pc">Send audio to the PC</string>
+    <string name="label_send_source">Audio source</string>
+    <string name="label_send_source_off">Off</string>
+    <string name="label_send_source_mic">Microphone</string>
+    <string name="label_send_source_internal">Device audio</string>
+    <string name="label_mic_permission_denied">Microphone permission denied</string>
+    <string name="label_capture_channel">Audio sending</string>
+    <string name="label_capture_title">Sending audio to the PC</string>
+    <string name="label_capture_text">Tap to open Audio Share</string>
 </resources>

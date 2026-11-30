@@ -30,6 +30,7 @@ int main(int argc, char* argv[])
         ("list-encoding", "List available encoding")
         ("channels", "Specify the capture channels. If not set or set \"0\", will use default", cxxopts::value<int>()->default_value("0"), "[channels]")
         ("sample-rate", "Specify the capture sample rate(Hz). If not set or set \"0\", will use default. The common values are 44100, 48000, etc.", cxxopts::value<int>()->default_value("0"), "[sample_rate]")
+        ("playback-endpoint", "Render endpoint used to play the audio sent by the phone. Empty means the default device.", cxxopts::value<string>()->default_value(""), "[endpoint]")
         ("mtu", "Specify the MTU of the network path, it decides the UDP audio segment size. Default 1280 works on LAN and VPN tunnels (WireGuard 1420, Tailscale 1280).", cxxopts::value<int>()->default_value("1280"), "bytes")
         ("V,verbose", "Set log level to \"trace\"")
         ("v,version", "Show version")
@@ -100,6 +101,10 @@ int main(int argc, char* argv[])
             capture_config.encoding = result["encoding"].as<audio_manager::encoding_t>();
             capture_config.channels = result["channels"].as<int>();
             capture_config.sample_rate = result["sample-rate"].as<int>();
+
+            audio_manager::playback_config playback_config;
+            playback_config.endpoint_id = result["playback-endpoint"].as<string>();
+            audio_manager->set_playback_config(playback_config);
 
             auto network_manager = std::make_shared<class network_manager>(audio_manager);
 

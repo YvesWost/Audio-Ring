@@ -79,6 +79,8 @@ class NetClient(val context: Context) {
         CMD_GET_FORMAT,
         CMD_START_PLAY,
         CMD_HEARTBEAT,
+        CMD_START_CAPTURE,
+        CMD_STOP_CAPTURE,
     }
 
     interface Callback {
@@ -190,9 +192,11 @@ class NetClient(val context: Context) {
                 udpSocket.writeIntLE(id, InetSocketAddress(host, port))
 //                udpSocket.writeIntLE(id)
                 while (true) {
-                    val buf = udpSocket.readByteBuffer()
-                    _callback?.launch {
-                        onReceiveAudioData(buf.order(ByteOrder.LITTLE_ENDIAN))
+                    val buf = udpSocket.readAudioPayload()
+                    if (buf.remaining() > 0) {
+                        _callback?.launch {
+                            onReceiveAudioData(buf)
+                        }
                     }
                 }
             }

@@ -34,6 +34,8 @@
 
 Audio Share can share Windows/Linux computer's audio to Android phone over network, so your phone becomes the speaker of computer. (You needn't buy a new speaker😄.)
 
+On Windows the direction can also be reversed: the phone streams its microphone or internal audio back to the PC, which plays it on a selected output device. Both directions can run at the same time.
+
 
 ## Screenshots
 
@@ -68,6 +70,18 @@ Audio Share can share Windows/Linux computer's audio to Android phone over netwo
 - The Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
 - Install APK to your phone and open it. Modify the "Host" part to make sure it's same as the value of previous step, such as `192.168.xxx.xxx`. Click "▶" button and enjoy the audio🎶.
 
+
+## Sending the Phone's Audio to the PC (Duplex)
+
+The phone can send audio to the PC while it receives the PC's audio. The two directions are independent sessions, so starting or stopping one does not disturb the other.
+
+- **Server side (Windows only for now)**: pick the output device in the "Playback (phone to PC)" list of the Server tab, or pass `--playback-endpoint=<device id>` (empty means the default device). On Linux the uplink is rejected because the PipeWire playback sink is not implemented yet.
+- **Phone side**: Settings → "Send audio to the PC" → "Microphone" or "Device audio".
+    - Microphone needs the RECORD_AUDIO permission and runs in a foreground service.
+    - Device audio uses MediaProjection + AudioPlaybackCapture (Android 10+). Android asks for screen-capture consent each time it is started, apps can opt out of being captured, and DRM / call audio is never captured.
+    - The uplink is always PCM 16 bit, 48 kHz, stereo; the PC converts it to the device format with WASAPI.
+    - Only one phone can send at a time.
+- **Avoid the feedback loop**: if the PC plays the phone's audio on its speakers while capturing "system audio" (loopback) for the phone, that audio is captured again and sent back. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback.
 
 ## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
 

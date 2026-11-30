@@ -36,8 +36,8 @@ android {
         applicationId = "io.github.mkckr0.audio_share_app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3004
-        versionName = "0.3.4"
+        versionCode = 4000
+        versionName = "0.4.0"
         base.archivesName = "${rootProject.name}-$versionName"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -130,7 +130,15 @@ dependencies {
 
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+        // The protobuf project does not publish a windows-aarch64 protoc, so
+        // ARM64 Windows falls back to the x86_64 binary (runs under emulation).
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val isArm64 = System.getProperty("os.arch").lowercase().contains("aarch64")
+        artifact = if (isWindows && isArm64) {
+            "com.google.protobuf:protoc:${libs.versions.protobuf.get()}:windows-x86_64@exe"
+        } else {
+            "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+        }
     }
     generateProtoTasks {
         all().forEach { task ->

@@ -42,6 +42,7 @@ public:
 	CEdit m_editPort;
 	CEdit m_editMtu;
 	CComboBox m_comboBoxAudioEndpoint;
+	CComboBox m_comboBoxPlayback;
 	CButton m_buttonServer;
 	CButton m_buttonReset;
 	CComboBox m_comboEncoding;
