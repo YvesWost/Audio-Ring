@@ -61,7 +61,7 @@ private:
     static std::string select_default_address(const std::vector<std::string>& address_list);
 
 public:
-    void start_server(const std::string& host, uint16_t port, const audio_manager::capture_config& capture_config);
+    void start_server(const std::string& host, uint16_t port, const audio_manager::capture_config& capture_config, int mtu = 1280);
     void stop_server();
     void wait_server();
     bool is_running() const;
@@ -88,6 +88,7 @@ private:
     std::unique_ptr<udp_socket> _udp_server;
     playing_peer_list_t _playing_peer_list;
     constexpr static auto _heartbeat_timeout = std::chrono::seconds(5);
+    int _mtu = 1280;
 };
 
 #endif // !NETWORK_MANAGER_HPP

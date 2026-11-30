@@ -69,6 +69,25 @@ Audio Share can share Windows/Linux computer's audio to Android phone over netwo
 - Install APK to your phone and open it. Modify the "Host" part to make sure it's same as the value of previous step, such as `192.168.xxx.xxx`. Click "▶" button and enjoy the audio🎶.
 
 
+## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
+
+Audio Share only needs plain IP reachability between the phone and the PC: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the server is bound to an address the tunnel can reach.
+
+1. **Bind the server to all interfaces** (recommended) or to the tunnel address of the PC.
+   - GUI: pick `0.0.0.0` in the "Host" list of the Server tab, or type it.
+   - CMD: `as-cmd --bind=0.0.0.0`
+   - Or bind the tunnel address directly: `as-cmd --bind=100.x.y.z` (tailnet) / `as-cmd --bind=10.147.20.x` (ZeroTier).
+   - Always use the `--bind=value` form. `--bind` is declared with an implicit value, so `-b 0.0.0.0` silently keeps the default address instead of parsing the argument.
+   Binding the usual LAN address (e.g. `192.168.1.10`) is not enough: packets arriving through the tunnel adapter are addressed to the tunnel IP and will be refused.
+2. **Keep the MTU at the default `1280`.** The server splits the PCM stream into UDP datagrams that fit `mtu - 28` bytes. Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); an oversized datagram is dropped silently and the audio stutters or clicks.
+   - GUI: the "MTU" field in the Server tab (saved as `mtu` under `[Network]` in `config.ini`).
+   - CMD: `as-cmd --bind=0.0.0.0 --mtu 1280`
+   Only raise it (up to 1500) when the whole path is plain Ethernet/Wi-Fi: `--mtu 1500`.
+3. **Type the tunnel IP of the PC in the Android app** ("Host" field). The app does not discover servers.
+4. **If the phone can connect over LAN but not over the tunnel**, check Windows Firewall. "Repair Firewall" only creates rules for the currently active non-public profiles, and a tunnel adapter is often classified as Public. In that case allow `AudioShareServer.exe` for all profiles manually (Windows Security → Firewall & network protection → Allow an app through firewall), or set the tunnel network to Private.
+5. The server binds IPv4 only. Use the IPv4 address of the tunnel (`100.x.y.z` on Tailscale); IPv6-only setups are not supported.
+
+
 ## Configure Firewall Rules on Linux
 ### Add rules
 ```sh

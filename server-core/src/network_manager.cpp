@@ -21,6 +21,7 @@
 #include <list>
 #include <ranges>
 #include <coroutine>
+#include <stdexcept>
 
 #ifdef _WINDOWS
 #include <iphlpapi.h>
@@ -145,8 +146,15 @@ std::string network_manager::select_default_address(const std::vector<std::strin
     return address_list.front();
 }
 
-void network_manager::start_server(const std::string& host, uint16_t port, const audio_manager::capture_config& capture_config)
+void network_manager::start_server(const std::string& host, uint16_t port, const audio_manager::capture_config& capture_config, int mtu)
 {
+    // 576 is the minimum IPv4 MTU; 9000 is a safe upper bound for jumbo frames.
+    // The default 1280 leaves room for WireGuard (1420) and Tailscale (1280) tunnels.
+    if (mtu < 576 || mtu > 9000) {
+        throw std::invalid_argument(fmt::format("invalid mtu {}, expected 576..9000", mtu));
+    }
+    _mtu = mtu;
+
     _ioc = std::make_shared<asio::io_context>();
     {
         ip::tcp::endpoint endpoint { ip::make_address(host), port };
@@ -177,6 +185,7 @@ void network_manager::start_server(const std::string& host, uint16_t port, const
         self->_ioc->run();
     });
 
+    spdlog::info("udp mtu: {}, max audio payload: {} bytes", _mtu, _mtu - 20 - 8);
     spdlog::info("server started");
 }
 
@@ -401,9 +410,13 @@ void network_manager::broadcast_audio_data(const char* data, size_t count, int b
     // spdlog::trace("broadcast_audio_data count: {}", count);
 
     // divide udp frame
-    constexpr int mtu = 1492;
-    int max_seg_size = mtu - 20 - 8;
+    constexpr int ip_header_size = 20;
+    constexpr int udp_header_size = 8;
+    int max_seg_size = _mtu - ip_header_size - udp_header_size;
     max_seg_size -= max_seg_size % block_align; // one single sample can't be divided
+    if (max_seg_size <= 0) {
+        return;
+    }
 
     std::list<std::shared_ptr<std::vector<uint8_t>>> seg_list;
 
@@ -415,7 +428,7 @@ void network_manager::broadcast_audio_data(const char* data, size_t count, int b
         begin_pos += real_seg_size;
     }
 
-    _ioc->post([seg_list = std::move(seg_list), self = shared_from_this()] {
+    asio::post(*_ioc, [seg_list = std::move(seg_list), self = shared_from_this()] {
         for (const auto& seg : seg_list) {
             for (auto& [peer, info] : self->_playing_peer_list) {
                 self->_udp_server->async_send_to(asio::buffer(*seg), info->udp_peer, [seg](const asio::error_code& ec, std::size_t bytes_transferred) { });

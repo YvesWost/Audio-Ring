@@ -30,6 +30,7 @@ int main(int argc, char* argv[])
         ("list-encoding", "List available encoding")
         ("channels", "Specify the capture channels. If not set or set \"0\", will use default", cxxopts::value<int>()->default_value("0"), "[channels]")
         ("sample-rate", "Specify the capture sample rate(Hz). If not set or set \"0\", will use default. The common values are 44100, 48000, etc.", cxxopts::value<int>()->default_value("0"), "[sample_rate]")
+        ("mtu", "Specify the MTU of the network path, it decides the UDP audio segment size. Default 1280 works on LAN and VPN tunnels (WireGuard 1420, Tailscale 1280).", cxxopts::value<int>()->default_value("1280"), "bytes")
         ("V,verbose", "Set log level to \"trace\"")
         ("v,version", "Show version")
         ;
@@ -102,7 +103,7 @@ int main(int argc, char* argv[])
 
             auto network_manager = std::make_shared<class network_manager>(audio_manager);
 
-            network_manager->start_server(host, port, capture_config);
+            network_manager->start_server(host, port, capture_config, result["mtu"].as<int>());
             network_manager->wait_server();
 
             return EXIT_SUCCESS;
