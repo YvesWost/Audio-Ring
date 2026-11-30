@@ -288,6 +288,15 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
         private val prebuffer = java.io.ByteArrayOutputStream()
         private var prebuffering = true
         private var prebufferLimit = 0
+        private var writeErrorLogged = false
+
+        private fun writePcm(bytes: ByteArray, size: Int) {
+            val written = audioTrack.write(bytes, 0, size, AudioTrack.WRITE_NON_BLOCKING)
+            if (written < 0 && !writeErrorLogged) {
+                writeErrorLogged = true
+                Log.e(tag, "AudioTrack.write failed: $written")
+            }
+        }
 
         override suspend fun onReceiveAudioData(audioData: ByteBuffer) {
             val bytes = ByteArray(audioData.remaining())
@@ -305,11 +314,11 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                 val pending = prebuffer.toByteArray()
                 prebuffer.reset()
                 prebuffering = false
-                audioTrack.write(pending, 0, pending.size, AudioTrack.WRITE_NON_BLOCKING)
+                writePcm(pending, pending.size)
                 return
             }
 
-            audioTrack.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING)
+            writePcm(bytes, bytes.size)
         }
 
         override suspend fun onError(message: String?, cause: Throwable?) {

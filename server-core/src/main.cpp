@@ -68,7 +68,7 @@ int main(int argc, char* argv[])
 
         if (result.count("list-encoding")) {
             std::vector<std::pair<string, string>> array = {
-                { "default", "Default encoding" },
+                { "default", "Default encoding (16 bit integer PCM)" },
                 { "f32", "32 bit floating-point PCM" },
                 { "s8", "8 bit integer PCM" },
                 { "s16", "16 bit integer PCM" },

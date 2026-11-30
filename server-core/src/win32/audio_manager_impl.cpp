@@ -160,16 +160,20 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
         pCaptureFormat = wil::make_unique_cotaskmem<WAVEFORMATEX>(*pMixFormat);
     }
     
-    if (config.encoding == encoding_t::encoding_invalid) {
+    // "default" means 16 bit PCM at the device rate and channel count. Float
+    // tracks cannot be written on some phones, so 16 bit is the safe default.
+    auto encoding = config.encoding == encoding_t::encoding_default ? encoding_t::encoding_s16 : config.encoding;
+
+    if (encoding == encoding_t::encoding_invalid) {
         spdlog::error("invalid encoding");
         return;
-    } else if (config.encoding != encoding_t::encoding_default) {
+    } else if (encoding != encoding_t::encoding_default) {
         if (pCaptureFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
-            ((PWAVEFORMATEXTENSIBLE)pCaptureFormat.get())->SubFormat = config.encoding == encoding_t::encoding_f32 ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
+            ((PWAVEFORMATEXTENSIBLE)pCaptureFormat.get())->SubFormat = encoding == encoding_t::encoding_f32 ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
         } else {
-            pCaptureFormat->wFormatTag = config.encoding == encoding_t::encoding_f32 ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
+            pCaptureFormat->wFormatTag = encoding == encoding_t::encoding_f32 ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
         }
-        switch (config.encoding) {
+        switch (encoding) {
         case encoding_t::encoding_f32:
             pCaptureFormat->wBitsPerSample = 32;
             break;

@@ -179,7 +179,7 @@ void CServerTabPanel::OnBnClickedButtonReset()
         m_comboEncoding.ResetContent();
         using encoding_t = audio_manager::encoding_t;
         std::vector<std::pair<encoding_t, std::wstring>> array = {
-            { encoding_t::encoding_default, defaultString.GetString() },
+            { encoding_t::encoding_default, L"Default (16 bit integer PCM)" },
             { encoding_t::encoding_f32, L"32 bit floating-point PCM" },
             { encoding_t::encoding_s8, L"8 bit integer PCM" },
             { encoding_t::encoding_s16, L"16 bit integer PCM" },
