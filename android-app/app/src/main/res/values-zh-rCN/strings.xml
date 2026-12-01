@@ -7,9 +7,11 @@
     <string name="label_tab_connect">连接</string>
     <string name="label_tab_listen">监听</string>
     <string name="label_tab_receive">接收</string>
-    <string name="label_connect_hint">主动连接对端的监听端口，连上之后两个方向同时传输</string>
-    <string name="label_listen_hint">开放本机端口等待对端接入，可以同时服务多个接收端</string>
-    <string name="label_receive_hint">这里只管接收：实时会话状态与播放音质设置</string>
+    <string name="label_connect_hint">主动连接对端的监听端口，接收并播放对端声音</string>
+    <string name="label_listen_hint">开放本机端口服务接收端，本端只发送不播放</string>
+    <string name="label_session_hint">监听与接收互斥，同一时间只能运行一种</string>
+    <string name="label_listen_blocked">正在接收，监听暂不可用</string>
+    <string name="label_receive_blocked">正在监听，接收暂不可用</string>
     <string name="label_session_running">会话运行中</string>
     <string name="label_idle">空闲</string>
     <!-- Home Screen -->

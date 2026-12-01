@@ -17,6 +17,7 @@
 package io.github.mkckr0.audio_share_app.service
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -117,6 +118,13 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     ?: context.getInteger(R.integer.default_port)
                 val sendSource = context.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
                     ?: SendSource.OFF
+                // The receiver never captures: close a leftover capture
+                // service from a previous listen session.
+                if (mode == SessionManager.MODE_CONNECT && CaptureService.isRunning) {
+                    context.startService(Intent(context, CaptureService::class.java).apply {
+                        action = CaptureService.ACTION_STOP
+                    })
+                }
 
                 val endpoint = if (mode == SessionManager.MODE_LISTEN) ":$port" else "$host:$port"
                 val mediaItem = MediaItem.fromUri("tcp://$endpoint").buildUpon()
@@ -148,7 +156,9 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                         mode = mode,
                         host = host,
                         port = port,
-                        sendEnabled = sendSource != SendSource.OFF,
+                        // Exclusive roles: only the listener captures; the
+                        // receiver plays and keeps its microphone closed.
+                        sendEnabled = mode == SessionManager.MODE_LISTEN && sendSource != SendSource.OFF,
                     ),
                     callback = SessionCallback(),
                 )

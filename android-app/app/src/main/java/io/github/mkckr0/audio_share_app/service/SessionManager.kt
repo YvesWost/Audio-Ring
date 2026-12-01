@@ -68,9 +68,9 @@ import kotlin.math.min
  * - connect mode: one dialer session with exponential backoff reconnect.
  * - listen mode: TCP accept loop, one session per peer, downlink fan-out.
  *
- * After the v2 handshake both directions are symmetric: we request inbound
- * audio with STREAM_SETUP and answer the peer's SETUP when capture is active.
- * Playback and uplink each have a single owner; extra streams get BUSY.
+ * Roles are exclusive: the listener captures and fans audio out but never
+ * plays, the dialer (receiver) plays but never captures. This keeps the
+ * microphone from being echoed back through the local speaker.
  */
 object SessionManager {
 
@@ -128,6 +128,9 @@ object SessionManager {
     private val audioDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     val sessionCount: Int get() = sessions.size
+
+    /** Role of the running session, or null when idle. */
+    val activeMode: String? get() = if (isRunning) config?.mode else null
 
     fun start(context: Context, config: Config, callback: Callback) {
         stop()
@@ -579,9 +582,13 @@ object SessionManager {
             SessionManager.sessions.add(this)
             SessionManager.status(cfg.mode)
 
-            // Only ask for audio when the local playback device is still free,
-            // otherwise the peer would capture for a stream we have to refuse.
-            if (peerCaps and PeerProtocol.CAP_CAPTURE != 0 && SessionManager.playbackOwner == null) {
+            // Only the receiver asks for inbound audio. The listener never
+            // plays: requesting the peer's microphone here would echo the
+            // room (or our own speaker) back through the local speaker.
+            if (cfg.mode == MODE_CONNECT &&
+                peerCaps and PeerProtocol.CAP_CAPTURE != 0 &&
+                SessionManager.playbackOwner == null
+            ) {
                 try {
                     requestInbound()
                 } catch (e: Exception) {
@@ -690,6 +697,14 @@ object SessionManager {
                             }
                             writeMutex.withLock {
                                 write.writeStreamReject(id, reason)
+                                write.writeStreamId(PeerProtocol.CMD_STREAM_STOP, id)
+                            }
+                            continue
+                        }
+                        // Defensive: a listener must never start playback.
+                        if (cfg.mode == MODE_LISTEN) {
+                            writeMutex.withLock {
+                                write.writeStreamReject(id, PeerProtocol.REJECT_BUSY)
                                 write.writeStreamId(PeerProtocol.CMD_STREAM_STOP, id)
                             }
                             continue

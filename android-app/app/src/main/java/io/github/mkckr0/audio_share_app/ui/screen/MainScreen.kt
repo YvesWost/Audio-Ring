@@ -22,9 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -52,12 +50,6 @@ sealed class Route {
     data object Connect : Route()
 
     @Serializable
-    data object Listen : Route()
-
-    @Serializable
-    data object Receive : Route()
-
-    @Serializable
     data object Settings : Route()
 }
 
@@ -68,12 +60,6 @@ fun MainScreen() {
     val context = LocalContext.current
     val topLevelRoutes = listOf(
         TopLevelRoute(context.getString(R.string.label_tab_connect), Icons.Default.Link, Route.Connect),
-        TopLevelRoute(context.getString(R.string.label_tab_listen), Icons.Default.Podcasts, Route.Listen),
-        TopLevelRoute(
-            context.getString(R.string.label_tab_receive),
-            Icons.AutoMirrored.Filled.VolumeUp,
-            Route.Receive
-        ),
         TopLevelRoute(context.getString(R.string.label_settings), Icons.Default.Settings, Route.Settings),
     )
 
@@ -110,9 +96,7 @@ fun MainScreen() {
             enterTransition = { fadeIn(animationSpec = tween(100)) },
             exitTransition = { fadeOut(animationSpec = tween(100)) },
         ) {
-            composable<Route.Connect> { ConnectScreen() }
-            composable<Route.Listen> { ListenScreen() }
-            composable<Route.Receive> { ReceiveScreen() }
+            composable<Route.Connect> { SessionScreen() }
             composable<Route.Settings> { SettingsScreen() }
         }
     }

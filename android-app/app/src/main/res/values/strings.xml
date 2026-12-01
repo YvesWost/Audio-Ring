@@ -7,9 +7,11 @@
     <string name="label_tab_connect">Connect</string>
     <string name="label_tab_listen">Listen</string>
     <string name="label_tab_receive">Receive</string>
-    <string name="label_connect_hint">Dial the peer listen port; both directions stream at once</string>
-    <string name="label_listen_hint">Open a local port and accept peers; several receivers can attach</string>
-    <string name="label_receive_hint">Receive only: live session status and playback tuning</string>
+    <string name="label_connect_hint">Dial the peer listen port and play its audio</string>
+    <string name="label_listen_hint">Open a local port and serve receivers; this side only sends</string>
+    <string name="label_session_hint">Listen and receive are mutually exclusive; only one runs at a time</string>
+    <string name="label_listen_blocked">Receiving; listening is unavailable</string>
+    <string name="label_receive_blocked">Listening; receive is unavailable</string>
     <string name="label_session_running">Session running</string>
     <string name="label_idle">Idle</string>
     <!-- Home Screen -->
