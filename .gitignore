@@ -17,3 +17,8 @@ _nx733j.ps1
 _probe.ps1
 
 _v3test.*
+
+# local test artifacts
+_*.pcm
+_*.out
+_*.err

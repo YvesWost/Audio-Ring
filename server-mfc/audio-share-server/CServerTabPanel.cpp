@@ -392,9 +392,9 @@ void CServerTabPanel::OnBnClickedStartServer()
         }
         catch (std::exception& e) {
             AfxMessageBox(CString(e.what()), MB_OK | MB_ICONSTOP);
+            m_bStarted = false; // reset before re-evaluating control states
             EnableInputControls(true);
             m_buttonServer.EnableWindow(true);
-            m_bStarted = false;
             UpdateServerButton();
             m_buttonServer.SetFocus();
             return;
@@ -424,10 +424,11 @@ void CServerTabPanel::OnBnClickedStartServer()
         // stop
         m_buttonServer.EnableWindow(false);
         m_network_manager->stop();
-
+        // Must fall before EnableInputControls(): UpdateModeControls() reads
+        // m_bStarted to decide which address fields become editable again.
+        m_bStarted = false;
         EnableInputControls(true);
         m_buttonServer.EnableWindow(true);
-        m_bStarted = false;
         UpdateServerButton();
         m_buttonServer.SetFocus();
         theApp.WriteProfileInt(L"App", L"Running", false);
