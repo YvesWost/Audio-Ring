@@ -74,7 +74,7 @@ import kotlin.math.min
  */
 object SessionManager {
 
-    private val tag = SessionManager::class.simpleName
+    private val tag: String = SessionManager::class.simpleName ?: "SessionManager"
 
     const val MODE_CONNECT = "connect"
     const val MODE_LISTEN = "listen"
