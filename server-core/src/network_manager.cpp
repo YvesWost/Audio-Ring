@@ -467,6 +467,22 @@ asio::awaitable<void> network_manager::session_loop(std::shared_ptr<tcp_socket> 
         });
         if (!ec) {
             spdlog::info("requested inbound stream {} from {}", session->recv_id, peer->remote_endpoint());
+            // NAT punch: an empty datagram tells the listener the endpoint we are
+            // actually reachable at, which also covers local proxies that
+            // terminate the TCP connection on loopback.
+            {
+                udp_header hdr {};
+                hdr.stream_id = session->recv_id;
+                hdr.seq = 0;
+                hdr.timestamp_ns = 0;
+                asio::ip::udp::endpoint target(
+                    peer->remote_endpoint().address(),
+                    peer->remote_endpoint().port());
+                asio::error_code pec;
+                co_await _udp_socket->async_send_to(
+                    asio::buffer(&hdr, sizeof(hdr)), target,
+                    asio::redirect_error(asio::use_awaitable, pec));
+            }
         }
     }
 

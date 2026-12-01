@@ -376,10 +376,14 @@ object SessionManager {
             }
             val bb = ByteBuffer.wrap(buffer, 0, packet.length).order(ByteOrder.LITTLE_ENDIAN)
             val id = bb.int
-            val session = sessions.find { it.recvId == id } ?: continue
+            val session = sessions.find { it.recvId == id || it.sendId == id } ?: continue
             session.lastRx = SystemClock.elapsedRealtime()
             // Follow NAT rebinds: the peer's audio source address is authoritative.
             val from = InetSocketAddress(packet.address, packet.port)
+            AppLog.d(
+                tag,
+                "udp rx id=$id len=${packet.length} from=$from sendId=${session.sendId}"
+            )
             if (session.peerUdp != from) {
                 session.peerUdp = from
             }
