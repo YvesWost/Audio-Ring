@@ -1,3 +1,11 @@
 .vscode
 out/
 dist/bin/
+
+# local build, sync and test artifacts
+_dev.bundle
+_recvtest*.pcm
+build-msvc/
+build_as_cmd.cmd
+_apk_build.log
+build_cfg.log
