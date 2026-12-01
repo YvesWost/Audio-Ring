@@ -117,7 +117,12 @@ suspend fun ByteWriteChannel.writeStreamSetup(recvId: Int, udpPort: Int, mtu: In
 
 suspend fun ByteReadChannel.readStreamSetupBody(): StreamSetupBody {
     val b = readByteBuffer(16)
-    return StreamSetupBody(b.int, b.short.toInt() and 0xFFFF, b.int, b.int)
+    return StreamSetupBody(
+        b.getInt(0),
+        b.getShort(4).toInt() and 0xFFFF,
+        b.getInt(8),
+        b.getInt(12)
+    )
 }
 
 // stream_id_body { i32 stream_id } = 4 B
