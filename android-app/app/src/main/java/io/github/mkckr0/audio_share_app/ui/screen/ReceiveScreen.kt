@@ -60,7 +60,7 @@ fun ReceiveScreen() {
         )
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = AudioPlayer.message,
+                text = AudioPlayer.message.ifEmpty { context.getString(R.string.label_idle) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)

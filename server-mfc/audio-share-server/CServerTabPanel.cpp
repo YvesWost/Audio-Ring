@@ -8,6 +8,8 @@
 #include "network_manager.hpp"
 #include "AudioShareServer.h"
 
+#include <vector>
+
 // CServerTabPanel dialog
 
 IMPLEMENT_DYNAMIC(CServerTabPanel, CTabPanel)
@@ -84,6 +86,7 @@ BOOL CServerTabPanel::OnInitDialog()
     this->OnBnClickedButtonReset();
 
     SetTimer(1, 1000, nullptr);
+    UpdateServerButton();
     UpdateStatusText();
 
     auto nWhenAppStart = theApp.GetProfileIntW(L"App Settings", L"WhenAppStart", 0);
@@ -112,6 +115,8 @@ void CServerTabPanel::UpdateModeControls()
 void CServerTabPanel::OnBnClickedMode()
 {
     UpdateModeControls();
+    UpdateServerButton();
+    UpdateStatusText();
 }
 
 void CServerTabPanel::FillEndpointList()
@@ -389,17 +394,15 @@ void CServerTabPanel::OnBnClickedStartServer()
             AfxMessageBox(CString(e.what()), MB_OK | MB_ICONSTOP);
             EnableInputControls(true);
             m_buttonServer.EnableWindow(true);
-            CString s;
-            (void)s.LoadStringW(IDS_START_SERVER);
-            m_buttonServer.SetWindowTextW(s);
+            m_bStarted = false;
+            UpdateServerButton();
             m_buttonServer.SetFocus();
             return;
         }
 
         m_buttonServer.EnableWindow(true);
-        CString s;
-        (void)s.LoadStringW(IDS_STOP_SERVER);
-        m_buttonServer.SetWindowTextW(s);
+        m_bStarted = true;
+        UpdateServerButton();
         m_buttonServer.SetFocus();
         theApp.WriteProfileInt(L"Network", L"mode", connectMode ? 1 : 0);
         theApp.WriteProfileStringW(L"Network", L"host", host_str);
@@ -424,12 +427,10 @@ void CServerTabPanel::OnBnClickedStartServer()
 
         EnableInputControls(true);
         m_buttonServer.EnableWindow(true);
-        CString s;
-        (void)s.LoadStringW(IDS_START_SERVER);
-        m_buttonServer.SetWindowTextW(s);
+        m_bStarted = false;
+        UpdateServerButton();
         m_buttonServer.SetFocus();
         theApp.WriteProfileInt(L"App", L"Running", false);
-        m_bStarted = false;
         UpdateStatusText();
     }
 }
@@ -454,32 +455,104 @@ void CServerTabPanel::UpdateStatusText()
     if (!m_staticStatus.GetSafeHwnd()) {
         return;
     }
+
     CString s;
     if (!m_bStarted || !m_network_manager) {
         s.LoadStringW(IDS_STATUS_IDLE);
-    } else {
-        int n = m_network_manager->session_count();
-        if (n > 0) {
-            CString fmt;
-            fmt.LoadStringW(IDS_STATUS_CONNECTED);
-            s.Format(L"%s (%d)", fmt.GetString(), n);
-        } else if (m_network_manager->is_dialer()) {
-            CString fmt;
-            fmt.LoadStringW(IDS_STATUS_CONNECTING);
-            CString peerHost, peerPort;
-            m_editPeerHost.GetWindowTextW(peerHost);
-            m_editPeerPort.GetWindowTextW(peerPort);
-            s.Format(L"%s %s:%s", fmt.GetString(), peerHost.GetString(), peerPort.GetString());
-        } else {
-            CString fmt;
-            fmt.LoadStringW(IDS_STATUS_LISTENING);
-            CString host, port;
-            m_comboBoxHost.GetWindowTextW(host);
-            m_editPort.GetWindowTextW(port);
-            s.Format(L"%s %s:%s", fmt.GetString(), host.GetString(), port.GetString());
+        m_staticStatus.SetWindowTextW(s);
+        return;
+    }
+
+    int nPeers = m_network_manager->session_count();
+    CString strConnected, strConnecting, strListening, strDial;
+    strConnected.LoadStringW(IDS_STATUS_CONNECTED);
+    strConnecting.LoadStringW(IDS_STATUS_CONNECTING);
+    strListening.LoadStringW(IDS_STATUS_LISTENING);
+    strDial.LoadStringW(IDS_PEERS_DIAL);
+
+    if (m_network_manager->is_dialer()) {
+        // One peer per dialer: either we are still dialing or the link is up.
+        CString peerHost, peerPort;
+        m_editPeerHost.GetWindowTextW(peerHost);
+        m_editPeerPort.GetWindowTextW(peerPort);
+        s.Format(L"%s  %s:%s", (nPeers > 0 ? strConnected : strConnecting).GetString(),
+                 peerHost.GetString(), peerPort.GetString());
+        if (nPeers > 0) {
+            s.AppendFormat(L"  (%d)", nPeers);
         }
+    } else {
+        // Listeners must tell the phone what to type, so list real addresses
+        // instead of the 0.0.0.0 bind address.
+        CString port;
+        m_editPort.GetWindowTextW(port);
+        s.Format(L"%s  %s  |  %s %s  |  %s %d", strListening.GetString(), port.GetString(),
+                 strDial.GetString(), DialableAddressList().GetString(), strConnected.GetString(), nPeers);
     }
     m_staticStatus.SetWindowTextW(s);
+}
+
+CString CServerTabPanel::DialableAddressList()
+{
+    CString host;
+    m_comboBoxHost.GetWindowTextW(host);
+
+    std::vector<CString> list;
+    auto push_unique = [&list](const CString& item) {
+        for (auto&& exist : list) {
+            if (exist == item) {
+                return;
+            }
+        }
+        list.push_back(item);
+    };
+
+    if (!host.IsEmpty() && host != L"0.0.0.0") {
+        push_unique(host);
+    } else {
+        auto default_address = network_manager::get_default_address();
+        if (!default_address.empty()) {
+            push_unique(mbs_to_wchars(default_address).c_str());
+        }
+        for (auto&& address : network_manager::get_address_list()) {
+            // loopback and link-local addresses are not reachable from a peer
+            if (address.rfind("127.", 0) == 0 || address.rfind("169.254.", 0) == 0) {
+                continue;
+            }
+            push_unique(mbs_to_wchars(address).c_str());
+        }
+    }
+
+    if (list.empty()) {
+        return host.IsEmpty() ? CString(L"?") : host;
+    }
+
+    CString s = list[0];
+    if (list.size() > 1) {
+        s += L", " + list[1];
+    }
+    if (list.size() > 2) {
+        s.AppendFormat(L" (+%d)", (int)list.size() - 2);
+    }
+    return s;
+}
+
+CString CServerTabPanel::StartButtonText()
+{
+    CString s;
+    if (m_bStarted) {
+        s.LoadStringW(IDS_STOP_SERVER);
+    } else {
+        s.LoadStringW(IsConnectMode() ? IDS_START_CONNECT : IDS_START_LISTEN);
+    }
+    return s;
+}
+
+void CServerTabPanel::UpdateServerButton()
+{
+    if (!m_buttonServer.GetSafeHwnd()) {
+        return;
+    }
+    m_buttonServer.SetWindowTextW(StartButtonText());
 }
 
 void CServerTabPanel::OnTimer(UINT_PTR nIDEvent)

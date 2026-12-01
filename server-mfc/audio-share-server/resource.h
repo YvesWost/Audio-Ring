@@ -28,6 +28,9 @@
 #define IDS_SOURCE_MIC                  128
 #define IDS_SOURCE_OFF                  129
 #define IDS_ENTER_PEER                  130
+#define IDS_START_LISTEN                131
+#define IDS_START_CONNECT               132
+#define IDS_PEERS_DIAL                  133
 #define IDR_MAINFRAME                   128
 #define IDR_MENU_SYSTEM_TRAY            129
 #define IDB_BITMAP_APP                  130

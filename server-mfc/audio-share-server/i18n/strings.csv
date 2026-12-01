@@ -37,6 +37,9 @@ comment,English (United States),"Chinese (Simplified, China)"
 ,No Audio Endpoint,没有音频端点
 ,No Selected Audio Endpoint,没有选择音频端点
 ,Please enter the peer address,请填写对端地址
+,Start listening,开始监听
+,Start connecting,开始连接
+,Peers can dial,对端可填
 #,#,#
 ,Exit,退出
 ,Hide,隐藏

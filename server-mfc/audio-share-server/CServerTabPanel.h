@@ -23,6 +23,7 @@ public:
 public:
 	void SwitchServer();
 	bool IsRunning();
+	CString StartButtonText();
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
@@ -40,6 +41,8 @@ protected:
 	void EnableInputControls(bool bEnable = true);
 	void UpdateModeControls();
 	void UpdateStatusText();
+	void UpdateServerButton();
+	CString DialableAddressList();
 	void FillEndpointList();
 	bool IsConnectMode() const;
 

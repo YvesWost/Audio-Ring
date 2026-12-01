@@ -333,7 +333,7 @@ private fun SessionLayout(
         OutlinedCard(modifier = Modifier.weight(1f).fillMaxWidth()) {
             SelectionContainer {
                 Text(
-                    text = AudioPlayer.message,
+                    text = AudioPlayer.message.ifEmpty { context.getString(R.string.label_idle) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp)

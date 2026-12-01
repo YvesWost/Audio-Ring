@@ -28,6 +28,64 @@ std::pair<string, uint16_t> parse_endpoint(const string& s, bool host_required)
     return { host, port };
 }
 
+const char* source_name(audio_manager::source_t source)
+{
+    switch (source) {
+    case audio_manager::source_t::loopback:
+        return "system audio (loopback)";
+    case audio_manager::source_t::device:
+        return "microphone / recording device";
+    case audio_manager::source_t::tone:
+        return "test tone";
+    }
+    return "unknown";
+}
+
+// One compact block a user can read before any stream starts: what this end
+// does, where peers should aim at, and which directions carry audio.
+void print_run_banner(bool listening, const string& host, uint16_t port, const network_manager::run_config& config,
+                      const string& playback_endpoint, const string& recv_dump)
+{
+    spdlog::info("audio-share {} | {}", AUDIO_SHARE_VERSION, listening ? "listen: accept any number of peers" : "connect: dial one peer");
+
+    if (listening) {
+        spdlog::info("bind      {}:{}", host, port);
+        std::string reachable;
+        for (auto&& address : network_manager::get_address_list()) {
+            if (!reachable.empty()) {
+                reachable += ", ";
+            }
+            reachable += fmt::format("{}:{}", address, port);
+        }
+        if (reachable.empty()) {
+            spdlog::info("peers     no local address detected, check the adapter");
+        } else {
+            spdlog::info("peers     dial in from: {}", reachable);
+        }
+    } else {
+        spdlog::info("dial      {}:{}", host, port);
+    }
+
+    if (config.send_enabled) {
+        auto rate = config.capture.sample_rate ? std::to_string(config.capture.sample_rate) : "auto";
+        auto channels = config.capture.channels ? std::to_string(config.capture.channels) : "auto";
+        spdlog::info("send      {} | {} Hz {} ch | mtu {} = {} B/packet", source_name(config.capture.source), rate, channels,
+                     config.mtu, config.mtu - 20 - 8);
+    } else {
+        spdlog::info("send      disabled (--no-send), receive only");
+    }
+
+    if (config.recv_enabled) {
+        std::string line = fmt::format("recv      play on {}", playback_endpoint.empty() ? "the default device" : playback_endpoint);
+        if (!recv_dump.empty()) {
+            line += fmt::format(" | dump {}", recv_dump);
+        }
+        spdlog::info("{}", line);
+    } else {
+        spdlog::info("recv      disabled (--no-recv), send only");
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -152,9 +210,11 @@ int main(int argc, char* argv[])
 
             if (result.count("listen")) {
                 auto [host, port] = parse_endpoint(result["listen"].as<string>(), false);
+                print_run_banner(true, host, port, config, playback_config.endpoint_id, result["recv-dump"].as<string>());
                 network_manager->start_listen(host, port, config);
             } else {
                 auto [host, port] = parse_endpoint(result["connect"].as<string>(), true);
+                print_run_banner(false, host, port, config, playback_config.endpoint_id, result["recv-dump"].as<string>());
                 network_manager->start_connect(host, port, config);
             }
             network_manager->wait();

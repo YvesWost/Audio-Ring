@@ -54,6 +54,14 @@ asio::awaitable<bool> read_exact(Socket& s, asio::mutable_buffer buf)
     co_return !ec;
 }
 
+// "captures+plays" style summary so a console reader does not have to decode hex.
+std::string describe_caps(uint32_t caps)
+{
+    std::string s = (caps & cap_capture) ? "sends audio" : "cannot send";
+    s += (caps & cap_play) ? ", plays audio" : ", cannot play";
+    return s;
+}
+
 } // namespace
 
 network_manager::network_manager(std::shared_ptr<audio_manager>& audio_manager)
@@ -427,9 +435,10 @@ asio::awaitable<void> network_manager::session_loop(std::shared_ptr<tcp_socket> 
         co_return;
     }
 
-    spdlog::info("session ready with {} (caps=0x{:08x})", peer->remote_endpoint(), session->peer_caps);
+    spdlog::info("session ready with {} ({} caps=0x{:08x})", peer->remote_endpoint(), describe_caps(session->peer_caps), session->peer_caps);
     session->ready = true;
     ++_session_count;
+    spdlog::info("sessions  {} active", (int)_session_count);
 
     asio::co_spawn(*_ioc, heartbeat_loop(session), asio::detached);
 
@@ -757,6 +766,7 @@ void network_manager::close_session(std::shared_ptr<peer_session> session)
     _sessions.erase(it);
     if (session->ready) {
         --_session_count;
+        spdlog::info("sessions  {} active", (int)_session_count);
     }
 
     release_playback(session);

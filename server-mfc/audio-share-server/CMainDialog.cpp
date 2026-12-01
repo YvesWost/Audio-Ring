@@ -314,9 +314,11 @@ void CMainDialog::OnAppAbout()
 
 void CMainDialog::OnUpdateStartServer(CCmdUI* pCmdUI)
 {
-    CString s;
-    s.LoadStringW(m_tabPanelServer->IsRunning() ? IDS_STOP_SERVER : IDS_START_SERVER);
-    pCmdUI->SetText(s);
+    // Tray menu mirrors the panel button: 停止 while running, otherwise the
+    // label of the mode that is going to start.
+    if (m_tabPanelServer != nullptr) {
+        pCmdUI->SetText(m_tabPanelServer->StartButtonText());
+    }
 }
 
 void CMainDialog::OnStartServer()

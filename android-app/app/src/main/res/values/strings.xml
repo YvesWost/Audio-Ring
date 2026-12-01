@@ -11,6 +11,7 @@
     <string name="label_listen_hint">Open a local port and accept peers; several receivers can attach</string>
     <string name="label_receive_hint">Receive only: live session status and playback tuning</string>
     <string name="label_session_running">Session running</string>
+    <string name="label_idle">Idle</string>
     <!-- Home Screen -->
     <string name="label_host">Host</string>
     <string name="label_port">Port</string>
