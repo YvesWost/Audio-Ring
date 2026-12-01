@@ -67,6 +67,7 @@ class AudioCapture(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun start(source: Source, projection: MediaProjection?, onPcm: (ByteArray) -> Unit) {
         stop()
+        AppLog.init(context)
 
         this.source = source
         this.projection = projection
@@ -92,14 +93,14 @@ class AudioCapture(private val context: Context) {
                 val recorder = try {
                     buildRecord()
                 } catch (e: Exception) {
-                    Log.e(tag, "build failed: ${e.message}")
+                    AppLog.e(tag, "build failed: ${e.message}", e)
                     null
                 }
                 if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
                     recorder?.release()
                     buildFailures++
                     if (buildFailures >= MAX_CONSECUTIVE_BUILD_FAILURES) {
-                        Log.e(tag, "giving up after $buildFailures build failures")
+                        AppLog.e(tag, "giving up after $buildFailures build failures")
                         running = false
                         break
                     }
@@ -116,10 +117,10 @@ class AudioCapture(private val context: Context) {
                         readStereo(recorder)
                     }
                     if (!ok) {
-                        Log.w(tag, "read error, rebuilding AudioRecord")
+                        AppLog.d(tag, "read error, rebuilding AudioRecord")
                     }
                 } catch (e: Exception) {
-                    Log.e(tag, "capture loop: ${e.message}")
+                    AppLog.e(tag, "capture loop: ${e.message}", e)
                 } finally {
                     try {
                         recorder.stop()
@@ -134,9 +135,9 @@ class AudioCapture(private val context: Context) {
                     sleepQuietly(REBUILD_BACKOFF_MS)
                 }
             }
-            Log.d(tag, "capture worker exit")
+            AppLog.d(tag, "capture worker exit")
         }
-        Log.d(tag, "capture started: $source")
+        AppLog.d(tag, "capture started: $source, keep=${projection != null}")
     }
 
     private fun buildRecord(): AudioRecord {

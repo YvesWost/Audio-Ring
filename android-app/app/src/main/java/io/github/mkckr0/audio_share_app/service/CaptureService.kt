@@ -53,7 +53,13 @@ class CaptureService : Service() {
     private val tag = CaptureService::class.simpleName
 
     private fun log(message: String) {
-        Log.d(tag, message)
+        AppLog.d(tag, message)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        AppLog.init(this)
+        log("onCreate")
     }
 
     private val capture = AudioCapture(this)
@@ -91,7 +97,11 @@ class CaptureService : Service() {
 
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
-                log("start source=$source")
+                log(
+                    "start source=$source rc=" +
+                        intent.getIntExtra(EXTRA_RESULT_CODE, -1) +
+                        " data=" + (intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA) != null)
+                )
                 // Android 14+ requires the foreground service (type mediaProjection)
                 // to be promoted BEFORE getMediaProjection(); the reverse order makes
                 // getMediaProjection throw and leaves the service never promoted.
@@ -103,7 +113,7 @@ class CaptureService : Service() {
                         createProjection(intent)
                         log("projection ok")
                     } catch (e: Exception) {
-                        Log.e(tag, "create projection failed", e)
+                        AppLog.e(tag, "create projection failed", e)
                         Log.wtf(tag, "create projection failed", e)
                         stopSelf()
                         return START_NOT_STICKY
@@ -221,7 +231,7 @@ class CaptureService : Service() {
                 }
             }
         } catch (e: Exception) {
-            Log.e(tag, "capture start failed", e)
+            AppLog.e(tag, "capture start failed", e)
             Log.wtf(tag, "capture start failed", e)
             stopSelf()
         }
