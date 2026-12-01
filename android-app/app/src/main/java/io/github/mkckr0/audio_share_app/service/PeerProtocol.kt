@@ -25,7 +25,9 @@ package io.github.mkckr0.audio_share_app.service
  */
 object PeerProtocol {
     const val MAGIC = 0x52485341.toInt() // "ASHR" little endian
-    const val VERSION = 2
+    // v3 widened stream_setup_body from 12 to 16 bytes (client_ip). Both sides
+    // must agree on the frame layout, so the version is part of the handshake.
+    const val VERSION = 3
 
     const val ROLE_LISTENER = 0
     const val ROLE_DIALER = 1

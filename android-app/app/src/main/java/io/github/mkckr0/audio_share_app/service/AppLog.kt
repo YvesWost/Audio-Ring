@@ -27,6 +27,11 @@ object AppLog {
         write(tag, message, null)
     }
 
+    fun w(tag: String, message: String) {
+        Log.w(tag, message)
+        write(tag, message, null)
+    }
+
     fun e(tag: String, message: String, t: Throwable? = null) {
         Log.e(tag, message, t)
         write(tag, message, t)

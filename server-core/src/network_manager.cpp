@@ -467,27 +467,51 @@ asio::awaitable<void> network_manager::session_loop(std::shared_ptr<tcp_socket> 
         });
         if (!ec) {
             spdlog::info("requested inbound stream {} from {}", session->recv_id, peer->remote_endpoint());
-            // NAT punch: an empty datagram tells the listener the endpoint we are
-            // actually reachable at, which also covers local proxies that
-            // terminate the TCP connection on loopback.
-            {
-                udp_header hdr {};
-                hdr.stream_id = session->recv_id;
-                hdr.seq = 0;
-                hdr.timestamp_ns = 0;
-                asio::ip::udp::endpoint target(
-                    peer->remote_endpoint().address(),
-                    peer->remote_endpoint().port());
-                asio::error_code pec;
-                co_await _udp_socket->async_send_to(
-                    asio::buffer(&hdr, sizeof(hdr)), target,
-                    asio::redirect_error(asio::use_awaitable, pec));
-            }
+            // NAT punch: an empty datagram tells the listener the endpoint we
+            // are actually reachable at, which also covers local proxies that
+            // terminate the TCP connection on loopback. Runs detached so the
+            // sub-second repeat never stalls this session's read loop.
+            asio::ip::udp::endpoint target(
+                peer->remote_endpoint().address(),
+                peer->remote_endpoint().port());
+            asio::co_spawn(*_ioc, udp_punch(target, session->recv_id), asio::detached);
         }
     }
 
     co_await read_loop(session);
     close_session(session);
+}
+
+asio::awaitable<void> network_manager::udp_punch(asio::ip::udp::endpoint target, int32_t stream_id)
+{
+    if (!_udp_socket) {
+        co_return;
+    }
+    udp_header hdr {};
+    hdr.stream_id = stream_id;
+    hdr.seq = 0;
+    hdr.timestamp_ns = 0;
+    // The listener only learns this endpoint after it accepted the stream, so
+    // repeat a few times; 250 ms spacing keeps the total under one second.
+    for (int i = 0; i < 4; ++i) {
+        if (i > 0) {
+            asio::steady_timer timer(*_ioc);
+            timer.expires_after(std::chrono::milliseconds(250));
+            asio::error_code tec;
+            co_await timer.async_wait(asio::redirect_error(asio::use_awaitable, tec));
+            if (tec) {
+                co_return;
+            }
+        }
+        asio::error_code pec;
+        co_await _udp_socket->async_send_to(
+            asio::buffer(&hdr, sizeof(hdr)), target,
+            asio::redirect_error(asio::use_awaitable, pec));
+        if (pec) {
+            spdlog::warn("udp punch to {} failed: {}", target, pec.message());
+        }
+    }
+    spdlog::info("udp punch sent to {}", target);
 }
 
 asio::awaitable<void> network_manager::read_loop(std::shared_ptr<peer_session> session)
@@ -521,13 +545,18 @@ asio::awaitable<void> network_manager::read_loop(std::shared_ptr<peer_session> s
                 break;
             }
             audio_manager::AudioFormat desired;
-            desired.ParseFromString(blob);
 
             auto reject = [&](uint32_t reason) -> asio::awaitable<void> {
                 cmd_t rc = cmd_t::cmd_stream_reject;
                 stream_reject_body rb { body.recv_id, reason };
                 co_await write_bufs(peer, { asio::buffer(&rc, sizeof(rc)), asio::buffer(&rb, sizeof(rb)) });
             };
+
+            if (!desired.ParseFromString(blob)) {
+                spdlog::warn("bad stream format from {}", peer->remote_endpoint());
+                co_await reject(reject_unsupported_format);
+                continue;
+            }
 
             if (!_config.send_enabled) {
                 co_await reject(reject_no_capture);

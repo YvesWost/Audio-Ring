@@ -100,7 +100,15 @@ suspend fun ByteReadChannel.readHelloAck(): HelloAckBody {
 
 // stream_setup_body { i32 recv_id, u16 udp_port, u16 reserved, u32 mtu, u32 client_ip } = 16 B
 // followed by u32 size + AudioFormat proto (desired format).
-suspend fun ByteWriteChannel.writeStreamSetup(recvId: Int, udpPort: Int, mtu: Int, format: AudioFormat) {
+// client_ip is host order IPv4, 0 when unknown. It lets the peer push UDP at
+// the address we advertised even when our TCP source looks like loopback.
+suspend fun ByteWriteChannel.writeStreamSetup(
+    recvId: Int,
+    udpPort: Int,
+    mtu: Int,
+    clientIp: Int,
+    format: AudioFormat
+) {
     val blob = format.toByteArray()
     writeMessage {
         writeIntLe(PeerProtocol.CMD_STREAM_SETUP)
@@ -108,8 +116,7 @@ suspend fun ByteWriteChannel.writeStreamSetup(recvId: Int, udpPort: Int, mtu: In
         writeShortLe(udpPort.toShort())
         writeShortLe(0)
         writeIntLe(mtu)
-        // client_ip stays 0: the Android dialer advertises no address hint.
-        writeIntLe(0)
+        writeIntLe(clientIp)
         writeIntLe(blob.size)
         write(blob)
     }

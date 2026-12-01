@@ -54,6 +54,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -121,7 +122,6 @@ object SessionManager {
     private var playbackOwner: PeerSession? = null
 
     private val sendLock = Any()
-    private var txPackets = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -269,10 +269,6 @@ object SessionManager {
                     buffer.put(pcm, offset, size)
                     try {
                         socket.send(DatagramPacket(buffer.array(), buffer.position(), addr))
-                        txPackets++
-                        if (txPackets == 1L || txPackets % 200L == 0L) {
-                            AppLog.d(tag, "tx packet=$txPackets id=${s.sendId} to=$addr")
-                        }
                     } catch (e: Exception) {
                         AppLog.e(tag, "udp send failed: ${e.message}", e)
                         return
@@ -376,14 +372,20 @@ object SessionManager {
             }
             val bb = ByteBuffer.wrap(buffer, 0, packet.length).order(ByteOrder.LITTLE_ENDIAN)
             val id = bb.int
-            val session = sessions.find { it.recvId == id || it.sendId == id } ?: continue
+            // Header-only datagrams are punches/pings and belong to the uplink
+            // we send on; datagrams with payload are inbound audio tagged with
+            // the id we allocated. Matching both ids at once could cross-wire
+            // two streams whose counters happen to line up.
+            val session = if (packet.length == PeerProtocol.UDP_HEADER_SIZE) {
+                sessions.find { it.sendId == id && id != 0 && it.sendActive }
+                    ?: sessions.find { it.recvId == id && id != 0 }
+            } else {
+                sessions.find { it.recvId == id && id != 0 }
+                    ?: sessions.find { it.sendId == id && id != 0 && it.sendActive }
+            } ?: continue
             session.lastRx = SystemClock.elapsedRealtime()
             // Follow NAT rebinds: the peer's audio source address is authoritative.
             val from = InetSocketAddress(packet.address, packet.port)
-            AppLog.d(
-                tag,
-                "udp rx id=$id len=${packet.length} from=$from sendId=${session.sendId}"
-            )
             if (session.peerUdp != from) {
                 session.peerUdp = from
             }
@@ -432,6 +434,28 @@ object SessionManager {
                 cb.onStatus(text)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    /**
+     * IPv4 the peer can actually reach us at, host order, 0 when unknown.
+     * A throwaway UDP socket is connect()ed to the peer so the kernel picks
+     * the right egress interface; connect() on UDP sends nothing. Loopback
+     * is reported as 0 because advertising it would be meaningless to a peer.
+     */
+    private fun localIpv4Toward(peer: InetSocketAddress): Int {
+        return try {
+            DatagramSocket().use { probe ->
+                probe.connect(peer.address, peer.port)
+                val addr = probe.localAddress
+                if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                    ByteBuffer.wrap(addr.address).order(ByteOrder.BIG_ENDIAN).int
+                } else {
+                    0
+                }
+            }
+        } catch (_: Exception) {
+            0
         }
     }
 
@@ -620,8 +644,15 @@ object SessionManager {
         suspend fun requestInbound() {
             recvId = SessionManager.nextRecvId.getAndIncrement()
             val port = SessionManager.udp?.localPort ?: 0
+            val clientIp = SessionManager.localIpv4Toward(remote)
             writeMutex.withLock {
-                write.writeStreamSetup(recvId, port, PeerProtocol.DEFAULT_MTU, SessionManager.desiredFormat())
+                write.writeStreamSetup(
+                    recvId,
+                    port,
+                    PeerProtocol.DEFAULT_MTU,
+                    clientIp,
+                    SessionManager.desiredFormat()
+                )
             }
             Log.d(SessionManager.tag, "requested inbound stream $recvId from $remote")
         }
@@ -654,11 +685,6 @@ object SessionManager {
 
                     PeerProtocol.CMD_STREAM_SETUP -> {
                         val body = read.readStreamSetupBody()
-                        AppLog.d(
-                            tag,
-                            "setup id=${body.recvId} port=${body.udpPort} mtu=${body.mtu} " +
-                                "ip=${body.clientIp} remote=$remote"
-                        )
                         read.readAudioFormat() // desired format; we always send PCM16/2/48000
                         if (!cfg.sendEnabled || !SessionManager.captureActive) {
                             writeMutex.withLock {
@@ -695,7 +721,7 @@ object SessionManager {
                         writeMutex.withLock {
                             write.writeStreamStart(sendId, SessionManager.desiredFormat())
                         }
-                        AppLog.d(tag, "outbound stream $sendId to $peerUdp")
+                        Log.d(tag, "outbound stream $sendId to $peerUdp")
                     }
 
                     PeerProtocol.CMD_STREAM_ACCEPT -> {

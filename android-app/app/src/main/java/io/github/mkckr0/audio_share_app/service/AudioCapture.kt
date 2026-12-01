@@ -117,7 +117,7 @@ class AudioCapture(private val context: Context) {
                         readStereo(recorder)
                     }
                     if (!ok) {
-                        AppLog.d(tag, "read error, rebuilding AudioRecord")
+                        AppLog.w(tag, "read error, rebuilding AudioRecord")
                     }
                 } catch (e: Exception) {
                     AppLog.e(tag, "capture loop: ${e.message}", e)

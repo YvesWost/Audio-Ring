@@ -24,7 +24,10 @@ struct udp_header {
 static_assert(sizeof(udp_header) == 16, "udp_header must stay 16 bytes");
 
 constexpr uint32_t proto_magic = 0x52485341; // "ASHR" little endian
-constexpr uint16_t proto_version = 2;
+// v3 widened stream_setup_body from 12 to 16 bytes (client_ip). The length
+// change makes v2 and v3 setup frames mutually unintelligible, so the version
+// must differ: v2 peers are rejected at HELLO instead of desyncing mid-frame.
+constexpr uint16_t proto_version = 3;
 
 constexpr uint16_t role_listener = 0;
 constexpr uint16_t role_dialer = 1;

@@ -1,4 +1,4 @@
-# Protocol v2 (symmetric peer)
+# Protocol v3 (symmetric peer)
 
 Since 0.5.0 both ends run the same session state machine. The role
 (**listener** / **dialer**) only decides who binds a TCP port and who connects;
@@ -20,15 +20,15 @@ sequenceDiagram
     participant B as End B (the other role)
 
     Note over A,B: TCP connected (A accepted / B dialed)
-    A ->> B: CMD_HELLO {magic, version=2, role, caps, mtu}
-    B ->> A: CMD_HELLO {magic, version=2, role, caps, mtu}
+    A ->> B: CMD_HELLO {magic, version=3, role, caps, mtu}
+    B ->> A: CMD_HELLO {magic, version=3, role, caps, mtu}
     Note over A,B: both write first, then read (no deadlock)
     A ->> B: CMD_HELLO_ACK {version, caps}
     B ->> A: CMD_HELLO_ACK {version, caps}
     Note over A,B: READY
 
     opt A wants to receive and B can capture
-        A ->> B: CMD_STREAM_SETUP {recv_id, udp_port, mtu} + AudioFormat (desired)
+        A ->> B: CMD_STREAM_SETUP {recv_id, udp_port, mtu, client_ip} + AudioFormat (desired)
         B ->> A: CMD_STREAM_ACCEPT {recv_id}
         Note over B: start capture (first outbound stream only)
         B ->> A: CMD_STREAM_START {recv_id} + AudioFormat (actual)
@@ -53,7 +53,7 @@ always allocated by the **receiver** of the audio and are unique per end.
 Rules:
 
 - Handshake must complete within 5 s or the socket is closed.
-- `magic` must be `0x52485341` ("ASHR", little endian) and `version` must be 2;
+- `magic` must be `0x52485341` ("ASHR", little endian) and `version` must be 3;
   on mismatch the end sends `CMD_BYE {reason=1}` and closes.
 - After READY, an end sends `CMD_STREAM_SETUP` only if it wants to receive,
   can play, and the peer advertised `CAP_CAPTURE`.
@@ -78,7 +78,7 @@ All integers are little endian. Every message starts with a `uint32` command.
 |---|---|---|---|
 | 0 | CMD_HELLO | hello_body (16 B) | sent by both ends right after connect |
 | 1 | CMD_HELLO_ACK | hello_ack_body (8 B) | confirms the peer's HELLO |
-| 2 | CMD_STREAM_SETUP | stream_setup_body (12 B) + u32 size + AudioFormat | "send me audio, tag it with this id" |
+| 2 | CMD_STREAM_SETUP | stream_setup_body (16 B) + u32 size + AudioFormat | "send me audio, tag it with this id" |
 | 3 | CMD_STREAM_ACCEPT | stream_id_body (4 B) | echo of the receiver's id |
 | 4 | CMD_STREAM_REJECT | stream_reject_body (8 B) | refuse a setup or a start |
 | 5 | CMD_STREAM_START | stream_id_body + u32 size + AudioFormat | actual capture format, audio follows on UDP |
@@ -91,7 +91,7 @@ Wire structs (naturally aligned, little endian):
 ```
 hello_body        { u32 magic; u16 version; u16 role; u32 caps; u32 mtu; }   // 16 B
 hello_ack_body    { u16 version; u16 reserved; u32 caps; }                   // 8 B
-stream_setup_body { i32 recv_id; u16 udp_port; u16 reserved; u32 mtu; }      // 12 B
+stream_setup_body { i32 recv_id; u16 udp_port; u16 reserved; u32 mtu; u32 client_ip; } // 16 B
 stream_id_body    { i32 stream_id; }                                         // 4 B
 stream_reject_body{ i32 stream_id; u32 reason; }                             // 8 B
 bye_body          { u32 reason; }                                            // 4 B
@@ -148,6 +148,13 @@ Addressing:
 - The dialer binds UDP on an ephemeral port and reports it in its
   `STREAM_SETUP.udp_port`; the peer sends audio to the dialer's TCP source IP
   at that port.
+- `STREAM_SETUP.client_ip` carries the IPv4 this end can be reached at (host
+  order, 0 when unknown). When the TCP source address is loopback because a
+  local proxy terminated the connection, the audio sender pushes UDP at
+  `client_ip` instead of the TCP source.
+- After sending `STREAM_SETUP` the requester fires four header-only datagrams
+  at the peer, 250 ms apart, so a listener that only learns the return
+  endpoint after accepting the stream still receives one.
 - A receiver follows NAT rebinds: the source address of incoming audio
   datagrams becomes the new return address for that session.
 

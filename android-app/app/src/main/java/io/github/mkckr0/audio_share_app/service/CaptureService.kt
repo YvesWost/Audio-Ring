@@ -97,11 +97,7 @@ class CaptureService : Service() {
 
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
-                log(
-                    "start source=$source rc=" +
-                        intent.getIntExtra(EXTRA_RESULT_CODE, -1) +
-                        " data=" + (intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA) != null)
-                )
+                log("start source=$source")
                 // Android 14+ requires the foreground service (type mediaProjection)
                 // to be promoted BEFORE getMediaProjection(); the reverse order makes
                 // getMediaProjection throw and leaves the service never promoted.
@@ -174,7 +170,7 @@ class CaptureService : Service() {
             ?: throw IllegalStateException("getMediaProjection returned null")
         projection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                Log.d(tag, "MediaProjection stopped")
+                AppLog.d(tag, "MediaProjection stopped")
                 stopSelf()
             }
         }, null)
@@ -185,8 +181,8 @@ class CaptureService : Service() {
         try {
             keepAliveDisplay = projection?.createVirtualDisplay(
                 "audio-share",
-                2,
-                2,
+                1,
+                1,
                 160,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 null,
@@ -205,14 +201,7 @@ class CaptureService : Service() {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
 
             log("capture.start")
-            var chunks = 0
-            var sentBytes = 0L
             capture.start(audioSource, projection) { pcm ->
-                chunks++
-                if (chunks == 1 || chunks % 50 == 0) {
-                    log("pcm chunk=$chunks bytes=${pcm.size} total=$sentBytes session=$SessionManager.isRunning")
-                }
-                sentBytes += pcm.size
                 SessionManager.sendPcm(pcm)
             }
             log("capture started")

@@ -104,6 +104,9 @@ private:
     asio::awaitable<void> heartbeat_loop(std::shared_ptr<peer_session> session);
     asio::awaitable<void> send_stream_when_ready(std::shared_ptr<peer_session> session);
     asio::awaitable<void> udp_recv_loop();
+    // Fire-and-forget NAT punch: repeated empty datagrams toward the peer so a
+    // listener behind a local proxy learns our real UDP endpoint.
+    asio::awaitable<void> udp_punch(asio::ip::udp::endpoint target, int32_t stream_id);
 
     void close_session(std::shared_ptr<peer_session> session);
     void maybe_stop_capture();
