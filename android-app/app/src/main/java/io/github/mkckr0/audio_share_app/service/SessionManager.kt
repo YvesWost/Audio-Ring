@@ -120,6 +120,7 @@ object SessionManager {
     private var playbackOwner: PeerSession? = null
 
     private val sendLock = Any()
+    private var txPackets = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -267,8 +268,12 @@ object SessionManager {
                     buffer.put(pcm, offset, size)
                     try {
                         socket.send(DatagramPacket(buffer.array(), buffer.position(), addr))
+                        txPackets++
+                        if (txPackets == 1L || txPackets % 200L == 0L) {
+                            AppLog.d(tag, "tx packet=$txPackets id=${s.sendId} to=$addr")
+                        }
                     } catch (e: Exception) {
-                        Log.d(tag, "udp send failed: ${e.message}")
+                        AppLog.e(tag, "udp send failed: ${e.message}", e)
                         return
                     }
                     offset += size
@@ -666,7 +671,7 @@ object SessionManager {
                         writeMutex.withLock {
                             write.writeStreamStart(sendId, SessionManager.desiredFormat())
                         }
-                        Log.d(SessionManager.tag, "outbound stream $sendId to $peerUdp")
+                        AppLog.d(tag, "outbound stream $sendId to $peerUdp")
                     }
 
                     PeerProtocol.CMD_STREAM_ACCEPT -> {
