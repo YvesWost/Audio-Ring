@@ -89,20 +89,23 @@ class CaptureService : Service() {
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
                 log("start source=$source")
-                // Android 14+ requires the MediaProjection token to exist before
-                // the mediaProjection foreground service is promoted, otherwise
-                // startForeground throws SecurityException and the service dies.
+                // Android 14+ requires the foreground service (type mediaProjection)
+                // to be promoted BEFORE getMediaProjection(); the reverse order makes
+                // getMediaProjection throw and leaves the service never promoted.
+                startForegroundCompat(source)
+                log("foreground ok")
+
                 if (source == SOURCE_INTERNAL) {
                     try {
                         createProjection(intent)
+                        log("projection ok")
                     } catch (e: Exception) {
-                        log("create projection failed: ${e.message}")
+                        Log.e(tag, "create projection failed", e)
+                        Log.wtf(tag, "create projection failed", e)
                         stopSelf()
                         return START_NOT_STICKY
                     }
                 }
-                startForegroundCompat(source)
-                log("foreground ok")
                 startStreaming(source)
                 return START_STICKY
             }
@@ -155,6 +158,7 @@ class CaptureService : Service() {
 
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("getMediaProjection returned null")
         projection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 Log.d(tag, "MediaProjection stopped")
@@ -194,7 +198,8 @@ class CaptureService : Service() {
                 }
             }
         } catch (e: Exception) {
-            log(e.stackTraceToString())
+            Log.e(tag, "capture start failed", e)
+            Log.wtf(tag, "capture start failed", e)
             stopSelf()
         }
     }
