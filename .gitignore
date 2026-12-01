@@ -9,3 +9,6 @@ build-msvc/
 build_as_cmd.cmd
 _apk_build.log
 build_cfg.log
+
+_q*
+_tone.pid
