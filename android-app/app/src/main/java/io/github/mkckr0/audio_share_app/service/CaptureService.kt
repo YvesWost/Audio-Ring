@@ -24,6 +24,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -58,6 +60,7 @@ class CaptureService : Service() {
     private val scope = MainScope()
 
     private var projection: MediaProjection? = null
+    private var keepAliveDisplay: VirtualDisplay? = null
 
     companion object {
         const val ACTION_START = "io.github.mkckr0.audio_share_app.action.START_CAPTURE"
@@ -165,6 +168,26 @@ class CaptureService : Service() {
                 stopSelf()
             }
         }, null)
+
+        // Android 14+ tears down a projection session that never creates a
+        // virtual display, which silently killed our audio-only capture. Keep
+        // a 1x1 display alive for the lifetime of the session.
+        try {
+            keepAliveDisplay = projection?.createVirtualDisplay(
+                "audio-share",
+                2,
+                2,
+                160,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                null,
+                null,
+                null
+            )
+            log("keepalive display created=${keepAliveDisplay != null}")
+        } catch (e: Exception) {
+            Log.e(tag, "keepalive display failed", e)
+            Log.wtf(tag, "keepalive display failed", e)
+        }
     }
 
     private fun startStreaming(source: String) {
@@ -209,6 +232,8 @@ class CaptureService : Service() {
         isRunning = false
         SessionManager.setCaptureActive(false)
         capture.stop()
+        keepAliveDisplay?.release()
+        keepAliveDisplay = null
         projection?.stop()
         projection = null
         super.onDestroy()
