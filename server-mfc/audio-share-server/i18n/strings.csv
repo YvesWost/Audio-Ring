@@ -4,15 +4,31 @@ sublanguage identifier,SUBLANG_ENGLISH_US,SUBLANG_CHINESE_SIMPLIFIED
 comment,English (United States),"Chinese (Simplified, China)"
 #,#,#
 ,Server Address,服务器地址
+,Mode,模式
+,Listen,监听
+,Connect,连接
+,Idle,空闲
+,Listening,监听中
+,Connecting,连接中
+,Connected,已连接
+,Address,地址
 ,Host,主机
+,Peer,对端
 ,Port,端口
 ,Capture,捕获
+,Send (capture),发送（采集）
+,Source,来源
+,System audio,系统音频
+,Microphone,麦克风
+,Off (receive only),关闭（仅接收）
+,Receive (play),接收（播放）
+,Receive,接收音频
 ,Audio Endpoint,音频端点
 ,Playback (phone to PC),播放（手机 → 电脑）
 ,Device,设备
 ,MTU,MTU
-,Start Server,启动服务器
-,Stop Server,关闭服务器
+,Start Server,启动
+,Stop Server,停止
 ,Action,动作
 ,Reset,重置
 ,Encoding,编码
@@ -20,6 +36,7 @@ comment,English (United States),"Chinese (Simplified, China)"
 ,Default,默认
 ,No Audio Endpoint,没有音频端点
 ,No Selected Audio Endpoint,没有选择音频端点
+,Please enter the peer address,请填写对端地址
 #,#,#
 ,Exit,退出
 ,Hide,隐藏

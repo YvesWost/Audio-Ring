@@ -21,6 +21,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <atomic>
 
 #include "pre_asio.hpp"
 #include <asio.hpp>
@@ -29,6 +30,12 @@
 #include "audio_manager.hpp"
 #include "protocol.hpp"
 
+// Symmetric peer network manager (protocol v2).
+//
+// start_listen(): bind TCP+UDP on host:port, accept any number of peers.
+// start_connect(): dial host:port with exponential backoff, one session.
+// After the HELLO handshake both roles run the same session state machine:
+// each end may capture+send and receive+play, independently per direction.
 class network_manager : public std::enable_shared_from_this<network_manager>
 {
     using default_token = asio::as_tuple_t<asio::use_awaitable_t<>>;
@@ -37,27 +44,36 @@ class network_manager : public std::enable_shared_from_this<network_manager>
     using udp_socket = default_token::as_default_on_t<asio::ip::udp::socket>;
     using steady_timer = default_token::as_default_on_t<asio::steady_timer>;
 
-    struct peer_info_t {
-        int id = 0;
-        int up_id = 0;               // stream id this peer uses to send audio
-        uint32_t down_seq = 0;       // sequence of the downlink stream
-        asio::ip::udp::endpoint udp_peer;
-        std::chrono::steady_clock::time_point last_tick;
-        bool has_udp_peer = false;
+    using cmd_t = audio_share::cmd_t;
+
+    struct peer_session {
+        std::shared_ptr<tcp_socket> tcp;
+        uint32_t peer_caps = 0;
+        bool ready = false; // handshake finished
+
+        // send direction: we capture, the peer receives
+        int32_t send_id = 0;        // id allocated by the peer
+        bool send_active = false;   // STREAM_START has been sent
+        uint32_t out_seq = 0;
+        asio::ip::udp::endpoint peer_udp;
+        bool has_peer_udp = false;
+
+        // receive direction: the peer captures, we play
+        int32_t recv_id = 0;        // id allocated by us
+        bool recv_active = false;   // STREAM_START received, playback running
+
+        std::chrono::steady_clock::time_point last_rx;
     };
 
-    using playing_peer_list_t = std::map<std::shared_ptr<tcp_socket>, std::shared_ptr<peer_info_t>>;
-
-    enum class cmd_t : uint32_t {
-        cmd_none = 0,
-        cmd_get_format = 1,
-        cmd_start_play = 2,
-        cmd_heartbeat = 3,
-        cmd_start_capture = 4,
-        cmd_stop_capture = 5,
-    };
+    using session_list_t = std::map<std::shared_ptr<tcp_socket>, std::shared_ptr<peer_session>>;
 
 public:
+    struct run_config {
+        audio_manager::capture_config capture;
+        bool send_enabled = true;
+        bool recv_enabled = true;
+        int mtu = 1280;
+    };
 
     explicit network_manager(std::shared_ptr<audio_manager>& audio_manager);
 
@@ -67,38 +83,57 @@ private:
     static std::string select_default_address(const std::vector<std::string>& address_list);
 
 public:
-    void start_server(const std::string& host, uint16_t port, const audio_manager::capture_config& capture_config, int mtu = 1280);
-    void stop_server();
-    void wait_server();
+    void start_listen(const std::string& host, uint16_t port, const run_config& config);
+    void start_connect(const std::string& host, uint16_t port, const run_config& config);
+    void stop();
+    void wait();
     bool is_running() const;
 
+    // UI helpers: number of ready sessions, and whether this end dials.
+    int session_count() const { return _session_count; }
+    bool is_dialer() const { return _dialer; }
+
+    uint32_t local_caps() const;
+
 private:
+    void start_common(const run_config& config);
     asio::awaitable<void> accept_tcp_loop(tcp_acceptor acceptor);
-    asio::awaitable<void> read_loop(std::shared_ptr<tcp_socket> peer);
-    asio::awaitable<void> heartbeat_loop(std::shared_ptr<tcp_socket> peer);
-    asio::awaitable<void> accept_udp_loop();
-    
-    playing_peer_list_t::iterator close_session(std::shared_ptr<tcp_socket>& peer);
-    int add_playing_peer(std::shared_ptr<tcp_socket>& peer);
-    playing_peer_list_t::iterator remove_playing_peer(std::shared_ptr<tcp_socket>& peer);
-    void fill_udp_peer(int id, asio::ip::udp::endpoint udp_peer);
-    int add_capture_peer(std::shared_ptr<tcp_socket>& peer, int sample_rate, int channels, int encoding);
-    void remove_capture_peer(int up_id);
-    std::shared_ptr<peer_info_t> find_capture_peer(int up_id);
+    asio::awaitable<void> connect_loop(std::string host, uint16_t port);
+    asio::awaitable<void> session_loop(std::shared_ptr<tcp_socket> peer, uint16_t role);
+    asio::awaitable<void> read_loop(std::shared_ptr<peer_session> session);
+    asio::awaitable<void> heartbeat_loop(std::shared_ptr<peer_session> session);
+    asio::awaitable<void> send_stream_when_ready(std::shared_ptr<peer_session> session);
+    asio::awaitable<void> udp_recv_loop();
+
+    void close_session(std::shared_ptr<peer_session> session);
+    void maybe_stop_capture();
+    void release_playback(const std::shared_ptr<peer_session>& session);
+    std::shared_ptr<peer_session> find_session_by_recv_id(int32_t id);
+
+    asio::awaitable<bool> write_cmd(std::shared_ptr<tcp_socket> peer, cmd_t cmd);
+    asio::awaitable<bool> write_bufs(std::shared_ptr<tcp_socket> peer, std::vector<asio::const_buffer> bufs);
 
 public:
-    void broadcast_audio_data(const char* data, size_t count, int block_align);
-    
+    // Called from the capture thread; fans one PCM block out to every session
+    // with an active send stream, stamped with that session's send_id.
+    void send_audio_to_peers(const char* data, size_t count, int block_align);
+
     std::shared_ptr<asio::io_context> _ioc;
 
 private:
     std::shared_ptr<audio_manager> _audio_manager;
     std::thread _net_thread;
-    std::unique_ptr<udp_socket> _udp_server;
-    playing_peer_list_t _playing_peer_list;
-    constexpr static auto _heartbeat_timeout = std::chrono::seconds(5);
-    int _mtu = 1280;
-    int _capture_up_id = 0;
+    std::unique_ptr<udp_socket> _udp_socket;
+    uint16_t _local_udp_port = 0;
+    session_list_t _sessions;
+    std::shared_ptr<peer_session> _playback_owner; // single playback device, first stream wins
+    bool _capture_running = false;
+    std::atomic_bool _running { false };
+    std::atomic_int _session_count { 0 };
+    bool _dialer = false;
+    run_config _config;
+    int32_t _next_recv_id = 0; // unique across sessions on this UDP socket
+    constexpr static auto _heartbeat_timeout = std::chrono::seconds(6);
 };
 
 #endif // !NETWORK_MANAGER_HPP

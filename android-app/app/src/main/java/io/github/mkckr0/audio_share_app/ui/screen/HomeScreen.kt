@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.service.AudioPlayer
+import io.github.mkckr0.audio_share_app.service.SessionManager
 import io.github.mkckr0.audio_share_app.ui.MainActivity
 import io.github.mkckr0.audio_share_app.ui.screen.HomeScreenViewModel.UiState
 import kotlinx.coroutines.launch
@@ -67,11 +69,13 @@ fun HomeScreen(viewModel: HomeScreenViewModel = viewModel()) {
     when (val uiState = viewModel.uiState.collectAsStateWithLifecycle().value) {
         UiState.Loading -> {}
         is UiState.Success -> {
+            var mode by remember(uiState.mode) { mutableStateOf(uiState.mode) }
             var host by remember(uiState.host) { mutableStateOf(uiState.host) }
             var port by remember(uiState.port) { mutableStateOf(uiState.port.toString()) }
             var started by remember { mutableStateOf(false) }
+            val isListen = mode == SessionManager.MODE_LISTEN
             val isHostError by remember { derivedStateOf {
-                host.isEmpty()
+                !isListen && host.isEmpty()
             } }
             val isPortError by remember { derivedStateOf {
                 port.isEmpty()
@@ -92,18 +96,41 @@ fun HomeScreen(viewModel: HomeScreenViewModel = viewModel()) {
                     ),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = {
-                            if (it.isEmpty() || !it.contains(Regex("\\s"))) {
-                                host = it
-                            }
-                        },
+                    FilterChip(
+                        selected = !isListen,
+                        onClick = { mode = SessionManager.MODE_CONNECT },
                         enabled = !started,
-                        isError = isHostError,
-                        label = { Text(context.getString(R.string.label_host)) },
-                        modifier = Modifier.weight(0.7f),
+                        label = { Text(context.getString(R.string.label_mode_connect)) },
                     )
+                    FilterChip(
+                        selected = isListen,
+                        onClick = { mode = SessionManager.MODE_LISTEN },
+                        enabled = !started,
+                        label = { Text(context.getString(R.string.label_mode_listen)) },
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp,
+                        Alignment.CenterHorizontally
+                    ),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    if (!isListen) {
+                        OutlinedTextField(
+                            value = host,
+                            onValueChange = {
+                                if (it.isEmpty() || !it.contains(Regex("\\s"))) {
+                                    host = it
+                                }
+                            },
+                            enabled = !started,
+                            isError = isHostError,
+                            label = { Text(context.getString(R.string.label_host)) },
+                            modifier = Modifier.weight(0.7f),
+                        )
+                    }
                     OutlinedTextField(
                         value = port,
                         onValueChange = {
@@ -113,8 +140,14 @@ fun HomeScreen(viewModel: HomeScreenViewModel = viewModel()) {
                         },
                         enabled = !started,
                         isError = isPortError,
-                        label = { Text(context.getString(R.string.label_port)) },
-                        modifier = Modifier.weight(0.3f),
+                        label = {
+                            Text(
+                                context.getString(
+                                    if (isListen) R.string.label_listen_port else R.string.label_port
+                                )
+                            )
+                        },
+                        modifier = Modifier.weight(if (isListen) 1f else 0.3f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
@@ -129,7 +162,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel = viewModel()) {
                                 activity.awaitMediaController().stop()
                             } else {
                                 try {
-                                    viewModel.saveNetWorkSettings(host, port.toInt()).join()
+                                    viewModel.saveNetWorkSettings(mode, host, port.toInt()).join()
                                     activity.awaitMediaController().play()
                                 } catch (_: NumberFormatException) {
                                     return@launch

@@ -22,3 +22,7 @@ public:
 std::unique_ptr<playback_sink> make_playback_sink() {
     return std::make_unique<unsupported_playback_sink>();
 }
+
+bool playback_supported() {
+    return false;
+}

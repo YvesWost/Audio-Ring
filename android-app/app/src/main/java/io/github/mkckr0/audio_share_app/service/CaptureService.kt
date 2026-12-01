@@ -20,6 +20,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -30,12 +31,20 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.os.bundleOf
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.ui.MainActivity
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
 
 /**
- * Foreground service that streams the phone microphone or internal audio to
- * the PC while the playback session is independent.
+ * Foreground service that captures the microphone or internal audio and
+ * feeds it into the shared peer session (SessionManager). The session itself
+ * is owned by PlaybackService; if it is not running yet we start it through
+ * the media controller so sending works even without the UI.
  */
 class CaptureService : Service() {
 
@@ -45,8 +54,8 @@ class CaptureService : Service() {
         Log.d(tag, message)
     }
 
-    private val client = CaptureClient()
     private val capture = AudioCapture(this)
+    private val scope = MainScope()
 
     private var projection: MediaProjection? = null
 
@@ -54,8 +63,6 @@ class CaptureService : Service() {
         const val ACTION_START = "io.github.mkckr0.audio_share_app.action.START_CAPTURE"
         const val ACTION_STOP = "io.github.mkckr0.audio_share_app.action.STOP_CAPTURE"
         const val EXTRA_SOURCE = "source"
-        const val EXTRA_HOST = "host"
-        const val EXTRA_PORT = "port"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
 
@@ -81,12 +88,10 @@ class CaptureService : Service() {
 
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
-                val host = intent.getStringExtra(EXTRA_HOST) ?: return START_NOT_STICKY
-                val port = intent.getIntExtra(EXTRA_PORT, 65530)
-                log("start source=$source host=$host port=$port")
+                log("start source=$source")
                 startForegroundCompat(source)
                 log("foreground ok")
-                startStreaming(source, host, port, intent)
+                startStreaming(source, intent)
                 return START_STICKY
             }
         }
@@ -127,7 +132,7 @@ class CaptureService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun startStreaming(source: String, host: String, port: Int, intent: Intent) {
+    private fun startStreaming(source: String, intent: Intent) {
         try {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
 
@@ -150,18 +155,32 @@ class CaptureService : Service() {
                 }, null)
             }
 
-            log("client.start")
-            client.start(host, port) { message ->
-                log("client error: $message")
-                stopSelf()
-            }
-
             log("capture.start")
             capture.start(audioSource, projection) { pcm ->
-                client.send(pcm)
+                SessionManager.sendPcm(pcm)
             }
             log("capture started")
             isRunning = true
+            SessionManager.setCaptureActive(true)
+
+            // Make sure the peer session exists; PlaybackService owns it.
+            if (!SessionManager.isRunning) {
+                scope.launch {
+                    try {
+                        val sessionToken = SessionToken(
+                            this@CaptureService,
+                            ComponentName(this@CaptureService, PlaybackService::class.java)
+                        )
+                        val controller = MediaController.Builder(this@CaptureService, sessionToken)
+                            .setConnectionHints(bundleOf("src" to "CaptureService"))
+                            .buildAsync().await()
+                        controller.play()
+                        controller.release()
+                    } catch (e: Exception) {
+                        log("start session failed: ${e.message}")
+                    }
+                }
+            }
         } catch (e: Exception) {
             log(e.stackTraceToString())
             stopSelf()
@@ -171,8 +190,8 @@ class CaptureService : Service() {
     override fun onDestroy() {
         log("onDestroy")
         isRunning = false
+        SessionManager.setCaptureActive(false)
         capture.stop()
-        client.stop()
         projection?.stop()
         projection = null
         super.onDestroy()

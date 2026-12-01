@@ -17,6 +17,8 @@
 package io.github.mkckr0.audio_share_app.model
 
 object NetworkConfigKeys {
+    // "connect" (dial a peer) or "listen" (accept peers); see SessionManager.
+    const val MODE = "mode"
     const val HOST = "host"
     const val PORT = "port"
 }

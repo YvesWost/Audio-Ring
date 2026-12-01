@@ -70,7 +70,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -82,13 +81,10 @@ import androidx.work.WorkManager
 import io.github.mkckr0.audio_share_app.BuildConfig
 import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.model.AppSettingsKeys
-import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
 import io.github.mkckr0.audio_share_app.model.SendSource
 import io.github.mkckr0.audio_share_app.model.WorkName
 import io.github.mkckr0.audio_share_app.model.appSettingsDataStore
-import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.model.getBoolean
-import io.github.mkckr0.audio_share_app.model.getInteger
 import io.github.mkckr0.audio_share_app.ui.base.EditTextPreference
 import io.github.mkckr0.audio_share_app.ui.base.Preference
 import io.github.mkckr0.audio_share_app.ui.base.PreferenceCategory
@@ -141,26 +137,21 @@ fun SettingsScreen() {
 
             val startCapture = { source: String, data: Intent?, resultCode: Int ->
                 scope.launch {
-                    val network = context.networkConfigDataStore.data.first()
-                    val host = network[stringPreferencesKey(NetworkConfigKeys.HOST)]
-                        ?: context.getString(R.string.default_host)
-                    val port = network[intPreferencesKey(NetworkConfigKeys.PORT)]
-                        ?: context.getInteger(R.integer.default_port)
+                    // Persist the source first: the session reads it when it
+                    // (re)starts and advertises the capture capability.
+                    context.appSettingsDataStore.edit { preferences ->
+                        preferences[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)] = source
+                    }
+                    sendSource = source
                     val intent = Intent(context, CaptureService::class.java).apply {
                         action = CaptureService.ACTION_START
                         putExtra(CaptureService.EXTRA_SOURCE, source)
-                        putExtra(CaptureService.EXTRA_HOST, host)
-                        putExtra(CaptureService.EXTRA_PORT, port)
                         if (data != null) {
                             putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
                             putExtra(CaptureService.EXTRA_RESULT_DATA, data)
                         }
                     }
                     ContextCompat.startForegroundService(context, intent)
-                    context.appSettingsDataStore.edit { preferences ->
-                        preferences[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)] = source
-                    }
-                    sendSource = source
                 }
             }
 

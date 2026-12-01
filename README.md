@@ -32,9 +32,9 @@
 
 <a href="https://sourceforge.net/projects/audio-share/files"><img alt="Download Audio Share" src="https://a.fsdn.com/con/app/sf-download-button?button_size=2x" width=276 height=48></a>
 
-Audio Share can share Windows/Linux computer's audio to Android phone over network, so your phone becomes the speaker of computer. (You needn't buy a new speaker😄.)
+Audio Share shares audio between your devices over the network. Since 0.5.0 it is a **symmetric peer** app: every end (Windows PC or Android phone) can either **listen** for connections or **connect** to a peer, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.)
 
-On Windows the direction can also be reversed: the phone streams its microphone or internal audio back to the PC, which plays it on a selected output device. Both directions can run at the same time.
+One listener can serve several receivers at once. The protocol (v2) is not compatible with 0.4.x — upgrade both ends together. See [docs/protocol.md](docs/protocol.md) and [docs/duplex-peer-design.md](docs/duplex-peer-design.md).
 
 
 ## Screenshots
@@ -50,54 +50,54 @@ On Windows the direction can also be reversed: the phone streams its microphone 
 
 
 ## Requirements
-- A PC with Windows or Linux as the server.
+- A PC with Windows or Linux.
     - Windows 10+ x86_64 with latest [Microsoft Visual C++ 2015-2022 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) ([vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)).
-    - Linux with PipeWire.
+    - Linux with PipeWire (capture/send only for now; the PipeWire playback sink is not implemented, so Linux cannot play received audio).
 - The audio player on PC can work normally. That's to say that you should have a sound card and the audio endpoint is in available state. Otherwise, you need some [extra setups](#extra-setups-for-no-audio-endpoint).
 - The phone with Android 6.0(API 23)+.
-- The network (e.g. Wi-Fi or USB tethering) that the phone can connect with the PC.
+- Plain IP reachability between the two ends (e.g. same Wi-Fi, USB tethering, or a VPN such as Tailscale). No NAT traversal is built in.
 
 ## Usage for Windows GUI
 - Download APK file and AudioShareServer.exe from [latest release](https://github.com/mkckr0/audio-share/releases/latest).
-- Open the AudioShareServer.exe on your computer. The default arguments may work well. But you may still have to check the "Host" part. It's normally the LAN address, such as `192.168.xxx.xxx`. Make sure your phone can connect your computer over this IP address. Then Click "Start Server" button.
-- Install APK to your phone and open it. Modify the "Host" part to make sure it's same as the value of previous step, such as `192.168.xxx.xxx`. Click "▶" button and enjoy the audio🎶.
+- Open AudioShareServer.exe. Pick the mode: **Listen** (wait for peers) or **Connect** (dial a peer, with automatic reconnect). In Listen mode check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); in Connect mode fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start".
+- Install the APK on your phone. On the home screen pick the opposite role: if the PC listens, choose "Connect" and fill the PC's address; if the PC connects, choose "Listen". Tap "▶" and enjoy the audio🎶.
 
 
 ## Usage for Windows/Linux CMD
 - Download the `audio-share-server-cmd-windows.zip` for Windows, the `audio-share-server-cmd-linux.tar.gz` for Linux.
 - Uncompress the archive file.
-- Just run `as-cmd -b` to start the server. It will use the first LAN address as the host with the port `65530` and select a default audio endpoint. Most of the time, it works fine. If not, then use `as-cmd -h` to see the help, and set the proper arguments.
-- The Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
-- Install APK to your phone and open it. Modify the "Host" part to make sure it's same as the value of previous step, such as `192.168.xxx.xxx`. Click "▶" button and enjoy the audio🎶.
+- Run `as-cmd --listen` to wait for peers (first LAN address, port `65530`), or `as-cmd --connect=<peer ip>` to dial a peer and keep reconnecting. `--capture-source loopback|device|tone` picks what you send; `--no-send` / `--no-recv` make an end receive-only / send-only. Use `as-cmd -h` for the full help.
+- Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
+- On the phone pick the opposite mode and tap "▶".
 
 
-## Sending the Phone's Audio to the PC (Duplex)
+## Duplex: both directions at once
 
-The phone can send audio to the PC while it receives the PC's audio. The two directions are independent sessions, so starting or stopping one does not disturb the other.
+After the handshake each end can send and receive on the same session:
 
-- **Server side (Windows only for now)**: pick the output device in the "Playback (phone to PC)" list of the Server tab, or pass `--playback-endpoint=<device id>` (empty means the default device). On Linux the uplink is rejected because the PipeWire playback sink is not implemented yet.
-- **Phone side**: Settings → "Send audio to the PC" → "Microphone" or "Device audio".
-    - Microphone needs the RECORD_AUDIO permission and runs in a foreground service.
+- **What you send**: Windows GUI "Source" (System audio / Microphone / Off), CMD `--capture-source` + `-e <endpoint>`; Android Settings → "Send audio (capture)" → Microphone or Device audio.
+    - Android microphone needs the RECORD_AUDIO permission and runs in a foreground service; the session keeps running while the screen is off.
     - Device audio uses MediaProjection + AudioPlaybackCapture (Android 10+). Android asks for screen-capture consent each time it is started, apps can opt out of being captured, and DRM / call audio is never captured.
-    - The uplink is always PCM 16 bit, 48 kHz, stereo; the PC converts it to the device format with WASAPI.
-    - Only one phone can send at a time.
-- **Avoid the feedback loop**: if the PC plays the phone's audio on its speakers while capturing "system audio" (loopback) for the phone, that audio is captured again and sent back. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback.
+    - The Android uplink is always PCM 16 bit, 48 kHz, stereo.
+- **What you play**: Windows plays received audio on the device picked in the "Receive (play)" list (or `--playback-endpoint=<id>`); Windows accepts PCM16 only. Android plays float/8/16/24/32 bit PCM (24/32 need Android 12+). Linux playback is not implemented yet.
+- **Multiple receivers**: one listener fans its audio out to every connected peer. In the reverse direction the playback device has a single owner — the first stream wins, the others are told BUSY (their downlink keeps working).
+- **Avoid the feedback loop**: if both ends capture "system audio" while playing each other's audio, the sound circles forever. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback.
 
 ## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
 
-Audio Share only needs plain IP reachability between the phone and the PC: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the server is bound to an address the tunnel can reach.
+Audio Share only needs plain IP reachability between the two ends: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the listener is bound to an address the tunnel can reach.
 
-1. **Bind the server to all interfaces** (recommended) or to the tunnel address of the PC.
-   - GUI: pick `0.0.0.0` in the "Host" list of the Server tab, or type it.
-   - CMD: `as-cmd --bind=0.0.0.0`
-   - Or bind the tunnel address directly: `as-cmd --bind=100.x.y.z` (tailnet) / `as-cmd --bind=10.147.20.x` (ZeroTier).
-   - Always use the `--bind=value` form. `--bind` is declared with an implicit value, so `-b 0.0.0.0` silently keeps the default address instead of parsing the argument.
+1. **Bind the listener to all interfaces** (recommended) or to its tunnel address.
+   - GUI: pick `0.0.0.0` in the "Host" list, or type it.
+   - CMD: `as-cmd --listen=0.0.0.0`
+   - Or bind the tunnel address directly: `as-cmd --listen=100.x.y.z` (tailnet) / `as-cmd --listen=10.147.20.x` (ZeroTier).
+   - Always use the `--listen=value` form. `--listen` is declared with an implicit value, so `--listen 0.0.0.0` silently keeps the default address instead of parsing the argument.
    Binding the usual LAN address (e.g. `192.168.1.10`) is not enough: packets arriving through the tunnel adapter are addressed to the tunnel IP and will be refused.
-2. **Keep the MTU at the default `1280`.** The server splits the PCM stream into UDP datagrams that fit `mtu - 28` bytes. Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); an oversized datagram is dropped silently and the audio stutters or clicks.
-   - GUI: the "MTU" field in the Server tab (saved as `mtu` under `[Network]` in `config.ini`).
-   - CMD: `as-cmd --bind=0.0.0.0 --mtu 1280`
+2. **Keep the MTU at the default `1280`.** Audio is split into UDP datagrams that fit `mtu - 44` bytes (IP + UDP + 16 byte stream header). Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); an oversized datagram is dropped silently and the audio stutters or clicks.
+   - GUI: the "MTU" field (saved as `mtu` under `[Network]` in `config.ini`).
+   - CMD: `as-cmd --listen=0.0.0.0 --mtu 1280`
    Only raise it (up to 1500) when the whole path is plain Ethernet/Wi-Fi: `--mtu 1500`.
-3. **Type the tunnel IP of the PC in the Android app** ("Host" field). The app does not discover servers.
+3. **Type the tunnel IP of the listener in the connecting end** (the "Host" field of the app, or `--connect=100.x.y.z`). Nothing is discovered automatically.
 4. **If the phone can connect over LAN but not over the tunnel**, check Windows Firewall. "Repair Firewall" only creates rules for the currently active non-public profiles, and a tunnel adapter is often classified as Public. In that case allow `AudioShareServer.exe` for all profiles manually (Windows Security → Firewall & network protection → Allow an app through firewall), or set the tunnel network to Private.
 5. The server binds IPv4 only. Use the IPv4 address of the tunnel (`100.x.y.z` on Tailscale); IPv6-only setups are not supported.
 

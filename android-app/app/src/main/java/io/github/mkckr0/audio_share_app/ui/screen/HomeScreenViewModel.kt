@@ -26,6 +26,7 @@ import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
 import io.github.mkckr0.audio_share_app.model.getInteger
 import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
+import io.github.mkckr0.audio_share_app.service.SessionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,7 @@ class HomeScreenViewModel(application: Application) : AndroidViewModel(applicati
     sealed interface UiState {
         data object Loading : UiState
         data class Success(
+            val mode: String,
             val host: String,
             val port: Int,
         ) : UiState
@@ -45,6 +47,7 @@ class HomeScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     val uiState: StateFlow<UiState> = application.networkConfigDataStore.data.map {
         UiState.Success(
+            mode = it[stringPreferencesKey(NetworkConfigKeys.MODE)] ?: SessionManager.MODE_CONNECT,
             host = it[stringPreferencesKey(NetworkConfigKeys.HOST)] ?: application.getString(R.string.default_host),
             port = it[intPreferencesKey(NetworkConfigKeys.PORT)] ?: application.getInteger(R.integer.default_port)
         )
@@ -54,9 +57,10 @@ class HomeScreenViewModel(application: Application) : AndroidViewModel(applicati
         initialValue = UiState.Loading,
     )
 
-    fun saveNetWorkSettings(host: String, port: Int): Job {
+    fun saveNetWorkSettings(mode: String, host: String, port: Int): Job {
         return viewModelScope.launch {
             getApplication<Application>().networkConfigDataStore.edit {
+                it[stringPreferencesKey(NetworkConfigKeys.MODE)] = mode
                 it[stringPreferencesKey(NetworkConfigKeys.HOST)] = host
                 it[intPreferencesKey(NetworkConfigKeys.PORT)] = port
             }

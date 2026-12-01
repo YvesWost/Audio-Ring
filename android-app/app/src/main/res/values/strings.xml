@@ -7,6 +7,9 @@
     <!-- Home Screen -->
     <string name="label_host">Host</string>
     <string name="label_port">Port</string>
+    <string name="label_mode_connect">Connect</string>
+    <string name="label_mode_listen">Listen</string>
+    <string name="label_listen_port">Listen port</string>
     <!-- Audio Screen -->
     <string name="label_audio_track">Audio Track</string>
     <string name="label_volume_linear_gain">Volume(Linear Gain)</string>
@@ -52,13 +55,20 @@
     <string name="label_timeout">Connect timeout</string>
     <string name="label_unresolved_address">Unresolved address</string>
     <string name="label_connecting">Connecting</string>
-    <string name="label_send_to_pc">Send audio to the PC</string>
+    <string name="label_listening">Listening</string>
+    <string name="label_connected_n">Connected (%1$d)</string>
+    <string name="label_reject_busy">Peer playback is busy</string>
+    <string name="label_reject_no_capture">Peer is not sending audio</string>
+    <string name="label_reject_format">Peer rejected the audio format</string>
+    <string name="label_reject_version">Protocol version mismatch</string>
+    <string name="label_reject_generic">Stream rejected (%1$d)</string>
+    <string name="label_send_to_pc">Send audio (capture)</string>
     <string name="label_send_source">Audio source</string>
     <string name="label_send_source_off">Off</string>
     <string name="label_send_source_mic">Microphone</string>
     <string name="label_send_source_internal">Device audio</string>
     <string name="label_mic_permission_denied">Microphone permission denied</string>
     <string name="label_capture_channel">Audio sending</string>
-    <string name="label_capture_title">Sending audio to the PC</string>
+    <string name="label_capture_title">Sending audio</string>
     <string name="label_capture_text">Tap to open Audio Share</string>
 </resources>

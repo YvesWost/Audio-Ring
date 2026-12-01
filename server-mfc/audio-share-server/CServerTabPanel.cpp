@@ -37,8 +37,15 @@ void CServerTabPanel::DoDataExchange(CDataExchange* pDX)
     CDialogEx::DoDataExchange(pDX);
     DDX_Control(pDX, IDC_COMBO_HOST, m_comboBoxHost);
     DDX_Control(pDX, IDC_EDIT_PORT, m_editPort);
+    DDX_Control(pDX, IDC_EDIT_PEER_HOST, m_editPeerHost);
+    DDX_Control(pDX, IDC_EDIT_PEER_PORT, m_editPeerPort);
     DDX_Control(pDX, IDC_COMBO_AUDIO_ENDPOINT, m_comboBoxAudioEndpoint);
     DDX_Control(pDX, IDC_COMBO_PLAYBACK, m_comboBoxPlayback);
+    DDX_Control(pDX, IDC_COMBO_SOURCE_TYPE, m_comboBoxSourceType);
+    DDX_Control(pDX, IDC_RADIO_MODE_LISTEN, m_radioListen);
+    DDX_Control(pDX, IDC_RADIO_MODE_CONNECT, m_radioConnect);
+    DDX_Control(pDX, IDC_CHECK_RECV, m_checkRecv);
+    DDX_Control(pDX, IDC_STATIC_STATUS, m_staticStatus);
     DDX_Control(pDX, IDC_BUTTON_SERVER, m_buttonServer);
     DDX_Control(pDX, IDC_BUTTON_RESET, m_buttonReset);
     DDX_Control(pDX, IDC_COMBO_ENCODING, m_comboEncoding);
@@ -51,6 +58,11 @@ BEGIN_MESSAGE_MAP(CServerTabPanel, CTabPanel)
     ON_BN_CLICKED(IDC_BUTTON_SERVER, &CServerTabPanel::OnBnClickedStartServer)
     ON_BN_CLICKED(IDC_BUTTON_RESET, &CServerTabPanel::OnBnClickedButtonReset)
     ON_BN_CLICKED(IDC_BUTTON_SOUND_PANEL, &CServerTabPanel::OnBnClickedButtonSoundPanel)
+    ON_BN_CLICKED(IDC_RADIO_MODE_LISTEN, &CServerTabPanel::OnBnClickedMode)
+    ON_BN_CLICKED(IDC_RADIO_MODE_CONNECT, &CServerTabPanel::OnBnClickedMode)
+    ON_CBN_SELCHANGE(IDC_COMBO_SOURCE_TYPE, &CServerTabPanel::OnCbnSelchangeSourceType)
+    ON_WM_TIMER()
+    ON_WM_DESTROY()
 END_MESSAGE_MAP()
 
 
@@ -60,16 +72,19 @@ BOOL CServerTabPanel::OnInitDialog()
 {
     CDialogEx::OnInitDialog();
 
-    // TODO:  Add extra initialization here
     m_editPort.SetLimitText(5);
+    m_editPeerPort.SetLimitText(5);
     m_editMtu.SetLimitText(4);
+
+    // create managers before filling device lists
+    m_audio_manager = std::make_shared<audio_manager>();
+    m_network_manager = std::make_shared<network_manager>(m_audio_manager);
 
     // init controls data
     this->OnBnClickedButtonReset();
 
-    // create network_manager
-    m_audio_manager = std::make_shared<audio_manager>();
-    m_network_manager = std::make_shared<network_manager>(m_audio_manager);
+    SetTimer(1, 1000, nullptr);
+    UpdateStatusText();
 
     auto nWhenAppStart = theApp.GetProfileIntW(L"App Settings", L"WhenAppStart", 0);
     if (nWhenAppStart == 1 || nWhenAppStart == 2 && theApp.GetProfileIntW(L"App", L"Running", false)) {
@@ -80,6 +95,76 @@ BOOL CServerTabPanel::OnInitDialog()
     // EXCEPTION: OCX Property Pages should return FALSE
 }
 
+bool CServerTabPanel::IsConnectMode() const
+{
+    return m_radioConnect.GetCheck() == BST_CHECKED;
+}
+
+void CServerTabPanel::UpdateModeControls()
+{
+    bool connect = IsConnectMode();
+    m_comboBoxHost.EnableWindow(!connect && !m_bStarted);
+    m_editPort.EnableWindow(!connect && !m_bStarted);
+    m_editPeerHost.EnableWindow(connect && !m_bStarted);
+    m_editPeerPort.EnableWindow(connect && !m_bStarted);
+}
+
+void CServerTabPanel::OnBnClickedMode()
+{
+    UpdateModeControls();
+}
+
+void CServerTabPanel::FillEndpointList()
+{
+    CString defaultString;
+    (void)defaultString.LoadStringW(IDS_DEFAULT);
+
+    for (int nIndex = m_comboBoxAudioEndpoint.GetCount() - 1; nIndex >= 0; --nIndex) {
+        free(m_comboBoxAudioEndpoint.GetItemDataPtr(nIndex));
+    }
+    m_comboBoxAudioEndpoint.ResetContent();
+
+    // Source type: 0 = system audio (loopback), 1 = microphone / recording
+    // device, 2 = off (receive only).
+    int nSource = 0;
+    if (m_comboBoxSourceType.GetCurSel() != CB_ERR) {
+        nSource = (int)m_comboBoxSourceType.GetItemData(m_comboBoxSourceType.GetCurSel());
+    }
+    if (nSource == 2) {
+        m_comboBoxAudioEndpoint.EnableWindow(FALSE);
+        return;
+    }
+    m_comboBoxAudioEndpoint.EnableWindow(!m_bStarted);
+
+    auto nDefaultIndex = m_comboBoxAudioEndpoint.AddString(defaultString);
+    m_comboBoxAudioEndpoint.SetItemDataPtr(nDefaultIndex, _wcsdup(L"default"));
+
+    audio_manager::endpoint_list_t endpoint_list = m_audio_manager->get_endpoint_list();
+    for (auto&& [id, name] : endpoint_list) {
+        bool is_capture = id.rfind("capture:", 0) == 0;
+        if ((nSource == 1) != is_capture) {
+            continue; // show only endpoints matching the selected source type
+        }
+        int nIndex = m_comboBoxAudioEndpoint.AddString(mbs_to_wchars(name).c_str());
+        m_comboBoxAudioEndpoint.SetItemDataPtr(nIndex, _wcsdup(mbs_to_wchars(id).c_str()));
+    }
+
+    auto configEndpoint = theApp.GetProfileStringW(L"Capture", L"endpoint", L"default");
+    for (int nIndex = 0; nIndex < m_comboBoxAudioEndpoint.GetCount(); ++nIndex) {
+        if (configEndpoint == (LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(nIndex)) {
+            m_comboBoxAudioEndpoint.SetCurSel(nIndex);
+            break;
+        }
+    }
+    if (m_comboBoxAudioEndpoint.GetCurSel() == CB_ERR) {
+        m_comboBoxAudioEndpoint.SetCurSel(nDefaultIndex);
+    }
+}
+
+void CServerTabPanel::OnCbnSelchangeSourceType()
+{
+    FillEndpointList();
+}
 
 void CServerTabPanel::OnBnClickedButtonReset()
 {
@@ -104,45 +189,56 @@ void CServerTabPanel::OnBnClickedButtonReset()
         m_editPort.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"port", L"65530"));
     }
 
+    // peer address (connect mode)
+    {
+        m_editPeerHost.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"peer_host", L""));
+        m_editPeerPort.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"peer_port", L"65530"));
+    }
+
     // mtu
     {
         m_editMtu.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"mtu", L"1280"));
     }
 
-    CString defaultString;
-    (void)defaultString.LoadStringW(IDS_DEFAULT);
-
-    // audio endpoint list
+    // mode: 0 = listen, 1 = connect
     {
-        for (int nIndex = m_comboBoxAudioEndpoint.GetCount() - 1; nIndex >= 0; --nIndex) {
-            free(m_comboBoxAudioEndpoint.GetItemDataPtr(nIndex));
-        }
-        m_comboBoxAudioEndpoint.ResetContent();
+        auto mode = theApp.GetProfileIntW(L"Network", L"mode", 0);
+        m_radioListen.SetCheck(mode == 0 ? BST_CHECKED : BST_UNCHECKED);
+        m_radioConnect.SetCheck(mode == 1 ? BST_CHECKED : BST_UNCHECKED);
+        UpdateModeControls();
+    }
 
-        auto nDefaultIndex = m_comboBoxAudioEndpoint.AddString(defaultString);
-        m_comboBoxAudioEndpoint.SetItemDataPtr(nDefaultIndex, _wcsdup(L"default"));
-        
-        audio_manager::endpoint_list_t endpoint_list = m_audio_manager->get_endpoint_list();
-        for (auto&& [id, name] : endpoint_list) {
-            int nIndex = m_comboBoxAudioEndpoint.AddString(mbs_to_wchars(name).c_str());
-            m_comboBoxAudioEndpoint.SetItemDataPtr(nIndex, _wcsdup(mbs_to_wchars(id).c_str()));
-        }
-
-        auto configEndpoint = theApp.GetProfileStringW(L"Capture", L"endpoint", L"default");
-        for (int nIndex = 0; nIndex < m_comboBoxAudioEndpoint.GetCount(); ++nIndex) {
-            if (configEndpoint == (LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(nIndex)) {
-                m_comboBoxAudioEndpoint.SetCurSel(nIndex);
+    // source type
+    {
+        m_comboBoxSourceType.ResetContent();
+        CString label;
+        label.LoadStringW(IDS_SOURCE_LOOPBACK);
+        int nIndex = m_comboBoxSourceType.AddString(label);
+        m_comboBoxSourceType.SetItemData(nIndex, 0);
+        label.LoadStringW(IDS_SOURCE_MIC);
+        nIndex = m_comboBoxSourceType.AddString(label);
+        m_comboBoxSourceType.SetItemData(nIndex, 1);
+        label.LoadStringW(IDS_SOURCE_OFF);
+        nIndex = m_comboBoxSourceType.AddString(label);
+        m_comboBoxSourceType.SetItemData(nIndex, 2);
+        auto source = theApp.GetProfileIntW(L"Capture", L"source", 0);
+        int sel = 0;
+        for (int i = 0; i < m_comboBoxSourceType.GetCount(); ++i) {
+            if ((int)m_comboBoxSourceType.GetItemData(i) == source) {
+                sel = i;
                 break;
             }
         }
-        if (m_comboBoxAudioEndpoint.GetCurSel() == CB_ERR) {
-            // selected endpoint is not in list, no selected
-            theApp.WriteProfileStringW(L"Capture", L"endpoint", L"default");
-            m_comboBoxAudioEndpoint.SetCurSel(nDefaultIndex);
-        }
+        m_comboBoxSourceType.SetCurSel(sel);
     }
 
-    // playback device list (phone -> PC)
+    // audio endpoint list (filtered by source type)
+    FillEndpointList();
+
+    CString defaultString;
+    (void)defaultString.LoadStringW(IDS_DEFAULT);
+
+    // playback device list (peer -> this PC)
     {
         for (int nIndex = m_comboBoxPlayback.GetCount() - 1; nIndex >= 0; --nIndex) {
             free(m_comboBoxPlayback.GetItemDataPtr(nIndex));
@@ -174,6 +270,11 @@ void CServerTabPanel::OnBnClickedButtonReset()
         }
     }
 
+    // receive switch
+    {
+        m_checkRecv.SetCheck(theApp.GetProfileIntW(L"Playback", L"enabled", 1) ? BST_CHECKED : BST_UNCHECKED);
+    }
+
     // encoding list
     {
         m_comboEncoding.ResetContent();
@@ -190,7 +291,7 @@ void CServerTabPanel::OnBnClickedButtonReset()
             auto nIndex = m_comboEncoding.AddString(name.c_str());
             m_comboEncoding.SetItemData(nIndex, (int)encoding);
         }
-        
+
         // select
         auto configEncoding = (encoding_t)theApp.GetProfileIntW(L"Capture", L"encoding", (int)encoding_t::encoding_default);
         for (int nIndex = 0; nIndex < m_comboEncoding.GetCount(); ++nIndex) {
@@ -200,7 +301,7 @@ void CServerTabPanel::OnBnClickedButtonReset()
             }
         }
         if (m_comboEncoding.GetCurSel() == CB_ERR) {
-            theApp.WriteProfileInt(L"Capture", L"endpoint", (int)encoding_t::encoding_default);
+            theApp.WriteProfileInt(L"Capture", L"encoding", (int)encoding_t::encoding_default);
             m_comboEncoding.SetCurSel(0);
         }
     }
@@ -215,26 +316,43 @@ void CServerTabPanel::OnBnClickedStartServer()
     }
 
     if (!IsRunning()) {
-        if (m_comboBoxAudioEndpoint.GetCount() == 1) {
-            AfxMessageBox(IDS_NO_ENDPOINT, MB_OK | MB_ICONSTOP);
-            return;
+        int nSource = 0;
+        if (m_comboBoxSourceType.GetCurSel() != CB_ERR) {
+            nSource = (int)m_comboBoxSourceType.GetItemData(m_comboBoxSourceType.GetCurSel());
+        }
+        bool sendEnabled = nSource != 2;
+
+        if (sendEnabled) {
+            if (m_comboBoxAudioEndpoint.GetCount() == 1) {
+                AfxMessageBox(IDS_NO_ENDPOINT, MB_OK | MB_ICONSTOP);
+                return;
+            }
+            if (m_comboBoxAudioEndpoint.GetCurSel() == CB_ERR) {
+                AfxMessageBox(IDS_NO_SELECTED_ENDPOINT, MB_OK | MB_ICONSTOP);
+                return;
+            }
         }
 
-        if (m_comboBoxAudioEndpoint.GetCurSel() == CB_ERR) {
-            AfxMessageBox(IDS_NO_SELECTED_ENDPOINT, MB_OK | MB_ICONSTOP);
-            return;
-        }
-
-        CString host_str, port_str, mtu_str;
+        CString host_str, port_str, mtu_str, peer_host_str, peer_port_str;
         m_comboBoxHost.GetWindowTextW(host_str);
         m_editPort.GetWindowTextW(port_str);
         m_editMtu.GetWindowTextW(mtu_str);
+        m_editPeerHost.GetWindowTextW(peer_host_str);
+        m_editPeerPort.GetWindowTextW(peer_port_str);
         std::string host = wchars_to_mbs(host_str.GetString());
         std::uint16_t port = std::stoi(wchars_to_mbs(port_str.GetString()));
         int mtu = _wtoi(mtu_str.GetString());
         if (mtu < 576 || mtu > 9000) {
             AfxMessageBox(L"MTU must be in range 576..9000", MB_OK | MB_ICONSTOP);
             m_editMtu.SetFocus();
+            return;
+        }
+
+        bool connectMode = IsConnectMode();
+        std::string peerHost = wchars_to_mbs(peer_host_str.GetString());
+        if (connectMode && peerHost.empty()) {
+            AfxMessageBox(IDS_ENTER_PEER, MB_OK | MB_ICONSTOP);
+            m_editPeerHost.SetFocus();
             return;
         }
 
@@ -249,11 +367,23 @@ void CServerTabPanel::OnBnClickedStartServer()
         m_audio_manager->set_playback_config(playback_config);
         theApp.WriteProfileStringW(L"Network", L"playback", mbs_to_wchars(playback_config.endpoint_id).c_str());
 
-        audio_manager::capture_config config;
-        config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(m_comboBoxAudioEndpoint.GetCurSel()));
-        config.encoding = (audio_manager::encoding_t)m_comboEncoding.GetItemData(m_comboEncoding.GetCurSel());
+        network_manager::run_config config;
+        config.mtu = mtu;
+        config.send_enabled = sendEnabled;
+        config.recv_enabled = m_checkRecv.GetCheck() == BST_CHECKED;
+        if (sendEnabled) {
+            config.capture.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(m_comboBoxAudioEndpoint.GetCurSel()));
+            config.capture.encoding = (audio_manager::encoding_t)m_comboEncoding.GetItemData(m_comboEncoding.GetCurSel());
+            config.capture.source = nSource == 1 ? audio_manager::source_t::device : audio_manager::source_t::loopback;
+        }
+
         try {
-            m_network_manager->start_server(host, port, config, mtu);
+            if (connectMode) {
+                std::uint16_t peerPort = std::stoi(wchars_to_mbs(peer_port_str.GetString()));
+                m_network_manager->start_connect(peerHost, peerPort, config);
+            } else {
+                m_network_manager->start_listen(host, port, config);
+            }
         }
         catch (std::exception& e) {
             AfxMessageBox(CString(e.what()), MB_OK | MB_ICONSTOP);
@@ -271,18 +401,26 @@ void CServerTabPanel::OnBnClickedStartServer()
         (void)s.LoadStringW(IDS_STOP_SERVER);
         m_buttonServer.SetWindowTextW(s);
         m_buttonServer.SetFocus();
+        theApp.WriteProfileInt(L"Network", L"mode", connectMode ? 1 : 0);
         theApp.WriteProfileStringW(L"Network", L"host", host_str);
         theApp.WriteProfileStringW(L"Network", L"port", port_str);
+        theApp.WriteProfileStringW(L"Network", L"peer_host", peer_host_str);
+        theApp.WriteProfileStringW(L"Network", L"peer_port", peer_port_str);
         theApp.WriteProfileStringW(L"Network", L"mtu", mtu_str);
-        theApp.WriteProfileStringW(L"Capture", L"endpoint", mbs_to_wchars(config.endpoint_id).c_str());
-        theApp.WriteProfileInt(L"Capture", L"encoding", (int)config.encoding);
+        theApp.WriteProfileInt(L"Capture", L"source", nSource);
+        if (sendEnabled) {
+            theApp.WriteProfileStringW(L"Capture", L"endpoint", mbs_to_wchars(config.capture.endpoint_id).c_str());
+            theApp.WriteProfileInt(L"Capture", L"encoding", (int)config.capture.encoding);
+        }
+        theApp.WriteProfileInt(L"Playback", L"enabled", config.recv_enabled ? 1 : 0);
         theApp.WriteProfileInt(L"App", L"Running", true);
         m_bStarted = true;
+        UpdateStatusText();
     }
     else {
         // stop
         m_buttonServer.EnableWindow(false);
-        m_network_manager->stop_server();
+        m_network_manager->stop();
 
         EnableInputControls(true);
         m_buttonServer.EnableWindow(true);
@@ -292,21 +430,71 @@ void CServerTabPanel::OnBnClickedStartServer()
         m_buttonServer.SetFocus();
         theApp.WriteProfileInt(L"App", L"Running", false);
         m_bStarted = false;
+        UpdateStatusText();
     }
 }
 
 void CServerTabPanel::EnableInputControls(bool bEnable)
 {
-    m_comboBoxHost.EnableWindow(bEnable);
-    m_editPort.EnableWindow(bEnable);
     m_editMtu.EnableWindow(bEnable);
     m_comboBoxAudioEndpoint.EnableWindow(bEnable);
     m_comboBoxPlayback.EnableWindow(bEnable);
+    m_comboBoxSourceType.EnableWindow(bEnable);
+    m_radioListen.EnableWindow(bEnable);
+    m_radioConnect.EnableWindow(bEnable);
+    m_checkRecv.EnableWindow(bEnable);
     m_buttonReset.EnableWindow(bEnable);
     m_comboEncoding.EnableWindow(bEnable);
     m_buttonSoundPanel.EnableWindow(bEnable);
+    UpdateModeControls();
 }
 
+void CServerTabPanel::UpdateStatusText()
+{
+    if (!m_staticStatus.GetSafeHwnd()) {
+        return;
+    }
+    CString s;
+    if (!m_bStarted || !m_network_manager) {
+        s.LoadStringW(IDS_STATUS_IDLE);
+    } else {
+        int n = m_network_manager->session_count();
+        if (n > 0) {
+            CString fmt;
+            fmt.LoadStringW(IDS_STATUS_CONNECTED);
+            s.Format(L"%s (%d)", fmt.GetString(), n);
+        } else if (m_network_manager->is_dialer()) {
+            CString fmt;
+            fmt.LoadStringW(IDS_STATUS_CONNECTING);
+            CString peerHost, peerPort;
+            m_editPeerHost.GetWindowTextW(peerHost);
+            m_editPeerPort.GetWindowTextW(peerPort);
+            s.Format(L"%s %s:%s", fmt.GetString(), peerHost.GetString(), peerPort.GetString());
+        } else {
+            CString fmt;
+            fmt.LoadStringW(IDS_STATUS_LISTENING);
+            CString host, port;
+            m_comboBoxHost.GetWindowTextW(host);
+            m_editPort.GetWindowTextW(port);
+            s.Format(L"%s %s:%s", fmt.GetString(), host.GetString(), port.GetString());
+        }
+    }
+    m_staticStatus.SetWindowTextW(s);
+}
+
+void CServerTabPanel::OnTimer(UINT_PTR nIDEvent)
+{
+    if (nIDEvent == 1) {
+        UpdateStatusText();
+    }
+    CDialogEx::OnTimer(nIDEvent);
+}
+
+void CServerTabPanel::OnDestroy()
+{
+    KillTimer(1);
+    CDialogEx::OnDestroy();
+}
 
 void CServerTabPanel::OnBnClickedButtonSoundPanel()
 {
