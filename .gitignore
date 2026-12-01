@@ -22,3 +22,7 @@ _v3test.*
 _*.pcm
 _*.out
 _*.err
+
+# central build output
+compiled/
+
