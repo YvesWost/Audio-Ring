@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
  */
 class CaptureService : Service() {
 
-    private val tag = CaptureService::class.simpleName
+    private val tag: String = CaptureService::class.simpleName ?: "CaptureService"
 
     private fun log(message: String) {
         AppLog.d(tag, message)

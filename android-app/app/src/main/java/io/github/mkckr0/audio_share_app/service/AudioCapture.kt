@@ -43,7 +43,7 @@ import kotlin.concurrent.thread
  */
 class AudioCapture(private val context: Context) {
 
-    private val tag = AudioCapture::class.simpleName
+    private val tag: String = AudioCapture::class.simpleName ?: "AudioCapture"
 
     enum class Source { MIC, INTERNAL }
 
