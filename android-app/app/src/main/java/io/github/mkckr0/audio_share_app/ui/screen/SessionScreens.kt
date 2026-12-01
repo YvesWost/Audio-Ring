@@ -287,16 +287,14 @@ private fun SessionLayout(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            modifier = Modifier
-                .weight(1.15f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -331,14 +329,13 @@ private fun SessionLayout(
 
         accessory?.invoke()
 
-        OutlinedCard(modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 240.dp)) {
+        OutlinedCard(modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)) {
             SelectionContainer {
                 Text(
                     text = AudioPlayer.message.ifEmpty { context.getString(R.string.label_idle) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp)
-                        .verticalScroll(rememberScrollState())
                 )
             }
         }
