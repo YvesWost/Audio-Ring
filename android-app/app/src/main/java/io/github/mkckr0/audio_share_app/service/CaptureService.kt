@@ -89,9 +89,21 @@ class CaptureService : Service() {
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
                 log("start source=$source")
+                // Android 14+ requires the MediaProjection token to exist before
+                // the mediaProjection foreground service is promoted, otherwise
+                // startForeground throws SecurityException and the service dies.
+                if (source == SOURCE_INTERNAL) {
+                    try {
+                        createProjection(intent)
+                    } catch (e: Exception) {
+                        log("create projection failed: ${e.message}")
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                }
                 startForegroundCompat(source)
                 log("foreground ok")
-                startStreaming(source, intent)
+                startStreaming(source)
                 return START_STICKY
             }
         }
@@ -132,28 +144,28 @@ class CaptureService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun startStreaming(source: String, intent: Intent) {
+    private fun createProjection(intent: Intent) {
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        } ?: throw IllegalArgumentException("missing MediaProjection result")
+
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projection = manager.getMediaProjection(resultCode, data)
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                Log.d(tag, "MediaProjection stopped")
+                stopSelf()
+            }
+        }, null)
+    }
+
+    private fun startStreaming(source: String) {
         try {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
-
-            if (audioSource == AudioCapture.Source.INTERNAL) {
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-                val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
-                } ?: throw IllegalArgumentException("missing MediaProjection result")
-
-                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                projection = manager.getMediaProjection(resultCode, data)
-                projection?.registerCallback(object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        Log.d(tag, "MediaProjection stopped")
-                        stopSelf()
-                    }
-                }, null)
-            }
 
             log("capture.start")
             capture.start(audioSource, projection) { pcm ->
