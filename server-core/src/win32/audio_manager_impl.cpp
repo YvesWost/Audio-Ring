@@ -112,16 +112,26 @@ audio_manager_impl::~audio_manager_impl()
 
 void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> network_manager, const capture_config& config)
 {
+    try {
+        do_loopback_recording_inner(network_manager, config);
+    } catch (const std::exception& e) {
+        spdlog::error("capture failed: {}", e.what());
+    }
+    spdlog::info("capture thread exited");
+}
+
+void audio_manager::do_loopback_recording_inner(std::shared_ptr<network_manager> network_manager, const capture_config& config)
+{
     spdlog::info("endpoint_id: {}", config.endpoint_id);
 
     HRESULT hr;
 
-    // "capture:<device id>" selects a recording endpoint (microphone, line in,
-    // virtual cable output). Everything else is a render endpoint captured in
-    // loopback mode, which covers speakers, headphones and virtual cables.
-    bool is_capture = false;
+    // The explicit source selects loopback (system audio) vs a recording
+    // device (microphone, line in). The legacy "capture:" id prefix is still
+    // accepted from UI lists and overrides the source when present.
     std::string endpoint_id = config.endpoint_id;
     constexpr std::string_view capture_prefix = "capture:";
+    bool is_capture = config.source == source_t::device;
     if (endpoint_id.rfind(capture_prefix, 0) == 0) {
         is_capture = true;
         endpoint_id = endpoint_id.substr(capture_prefix.size());
@@ -252,6 +262,9 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
     hr = pAudioClient->Start();
     exit_on_failed(hr);
 
+    // The stream is live and _format holds the actual device format.
+    publish_capture_format();
+
     const std::chrono::milliseconds duration { hnsMinimumDevicePeriod / REFTIMES_PER_MILLISEC };
     spdlog::info("device period: {}ms", duration.count());
 
@@ -261,17 +274,14 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
 #endif
 
     using namespace std::chrono_literals;
-    asio::steady_timer timer(*network_manager->_ioc);
-    std::error_code ec;
-
-    timer.expires_at(std::chrono::steady_clock::now());
+    // Pace with sleep_until instead of an asio timer: stop_capture() may be
+    // called from the io_context thread, so this thread must not depend on
+    // the io_context running to wake up.
+    auto next_tick = std::chrono::steady_clock::now();
 
     do {
-        timer.expires_at(timer.expiry() + duration);
-        timer.wait(ec);
-        if (ec) {
-            break;
-        }
+        next_tick += duration;
+        std::this_thread::sleep_until(next_tick);
 
         UINT32 next_packet_size = 0;
         hr = pCaptureClient->GetNextPacketSize(&next_packet_size);
@@ -291,7 +301,7 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
         int bytes_per_frame = pCaptureFormat->nBlockAlign;
         size_t count = numFramesAvailable * bytes_per_frame;
 
-        network_manager->broadcast_audio_data((const char*)pData, count, pCaptureFormat->nBlockAlign);
+        network_manager->send_audio_to_peers((const char*)pData, count, pCaptureFormat->nBlockAlign);
 
 #ifdef DEBUG
         frame_count += numFramesAvailable;
@@ -501,8 +511,11 @@ static void print_endpoints(wil::com_ptr<IMMDeviceCollection>& pCollection)
 static void exit_on_failed(HRESULT hr, const char* message, const char* func)
 {
     if (FAILED(hr)) {
-        spdlog::error("exit_on_failed hr={}, func={}, message={}, error={}", hr, func, message, str_win_err(HRESULT_CODE(hr)));
-        exit(-1);
+        auto msg = fmt::format("hr={}, func={}, message={}, error={}", hr, func, message, str_win_err(HRESULT_CODE(hr)));
+        spdlog::error("audio device failure: {}", msg);
+        // Capture now starts mid-session; a device failure must not kill the
+        // whole process. The capture thread catches this and reports upstream.
+        throw std::runtime_error(msg);
     }
 }
 

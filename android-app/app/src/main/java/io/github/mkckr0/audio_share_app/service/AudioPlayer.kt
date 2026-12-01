@@ -17,6 +17,7 @@
 package io.github.mkckr0.audio_share_app.service
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -40,8 +41,11 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures.immediateVoidFuture
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.mkckr0.audio_share_app.R
+import io.github.mkckr0.audio_share_app.model.AppSettingsKeys
 import io.github.mkckr0.audio_share_app.model.AudioConfigKeys
 import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
+import io.github.mkckr0.audio_share_app.model.SendSource
+import io.github.mkckr0.audio_share_app.model.appSettingsDataStore
 import io.github.mkckr0.audio_share_app.model.audioConfigDataStore
 import io.github.mkckr0.audio_share_app.model.getFloat
 import io.github.mkckr0.audio_share_app.model.getInteger
@@ -49,19 +53,15 @@ import io.github.mkckr0.audio_share_app.model.getResourceUri
 import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.pb.Client
 import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import java.nio.ByteBuffer
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(UnstableApi::class)
 class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper()) {
@@ -84,8 +84,6 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
     private var _state: State = _initState
     override fun getState(): State = _state
 
-    private val netClient = NetClient(context.applicationContext)
-
     private var _audioTrack: AudioTrack? = null
     private val audioTrack get() = _audioTrack!!
 
@@ -94,7 +92,6 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
     private val loudnessEnhancer get() = _loudnessEnhancer!!
 
     private val scope: CoroutineScope = MainScope()
-    private val retryScope: CoroutineScope = MainScope()
 
     companion object {
         var message by mutableStateOf("")
@@ -106,16 +103,35 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             _state = state.buildUpon().setPlayerError(null).build()
             if (playWhenReady) {
                 val networkConfig = context.networkConfigDataStore.data.first()
+                val mode = networkConfig[stringPreferencesKey(NetworkConfigKeys.MODE)]
+                    ?: SessionManager.MODE_CONNECT
                 val host = networkConfig[stringPreferencesKey(NetworkConfigKeys.HOST)]
                     ?: context.getString(R.string.default_host)
-                val port = networkConfig[intPreferencesKey(NetworkConfigKeys.PORT)]
+                // Each role keeps its own port preference: the connect tab
+                // stores the peer port, the listen tab the local one.
+                val portKey = if (mode == SessionManager.MODE_LISTEN) {
+                    NetworkConfigKeys.LISTEN_PORT
+                } else {
+                    NetworkConfigKeys.PORT
+                }
+                val port = networkConfig[intPreferencesKey(portKey)]
                     ?: context.getInteger(R.integer.default_port)
+                val sendSource = context.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
+                    ?: SendSource.OFF
+                // The receiver never captures: close a leftover capture
+                // service from a previous listen session.
+                if (mode == SessionManager.MODE_CONNECT && CaptureService.isRunning) {
+                    context.startService(Intent(context, CaptureService::class.java).apply {
+                        action = CaptureService.ACTION_STOP
+                    })
+                }
 
-                val mediaItem = MediaItem.fromUri("tcp://$host:$port").buildUpon()
+                val endpoint = if (mode == SessionManager.MODE_LISTEN) ":$port" else "$host:$port"
+                val mediaItem = MediaItem.fromUri("tcp://$endpoint").buildUpon()
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setTitle("Audio Share")
-                            .setArtist("$host:$port")
+                            .setArtist(endpoint)
                             .setArtworkUri(context.getResourceUri(R.drawable.artwork))
                             .build()
                     )
@@ -134,17 +150,24 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     .setPlayWhenReady(true, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                     .build()
 
-                netClient.start(
-                    host = host,
-                    port = port,
-                    callback = NetClientCallBack()
+                SessionManager.start(
+                    context = context,
+                    config = SessionManager.Config(
+                        mode = mode,
+                        host = host,
+                        port = port,
+                        // Exclusive roles: only the listener captures; the
+                        // receiver plays and keeps its microphone closed.
+                        sendEnabled = mode == SessionManager.MODE_LISTEN && sendSource != SendSource.OFF,
+                    ),
+                    callback = SessionCallback(),
                 )
             } else {
                 _state = state.buildUpon()
                     .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                     .build()
-                netClient.stop()
-                retryScope.coroutineContext.cancelChildren()
+                SessionManager.stop()
+                releaseTrack()
                 message = context.getString(R.string.label_paused)
             }
         }
@@ -156,8 +179,8 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             .setPlaybackState(STATE_IDLE)
             .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .build()
-        netClient.stop()
-        retryScope.coroutineContext.cancelChildren()
+        SessionManager.stop()
+        releaseTrack()
         message = context.getString(R.string.label_stopped)
         return immediateVoidFuture()
     }
@@ -165,11 +188,16 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
     override fun handleRelease(): ListenableFuture<*> {
         Log.d(tag, "handleRelease")
         scope.cancel()
-        netClient.stop()
-        retryScope.cancel()
-        _loudnessEnhancer?.run {
-            release()
-        }
+        SessionManager.stop()
+        releaseTrack()
+        _state = State.Builder().build()
+        return immediateVoidFuture()
+    }
+
+    private fun releaseTrack() {
+        configJob?.cancel()
+        configJob = null
+        _loudnessEnhancer?.run { release() }
         _loudnessEnhancer = null
         _audioTrack?.run {
             pause()
@@ -177,21 +205,30 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             release()
         }
         _audioTrack = null
-        _state = State.Builder().build()
-        return immediateVoidFuture()
+        synchronized(pcmLock) {
+            prebuffer.reset()
+            prebuffering = true
+            prebufferLimit = 0
+            writeErrorLogged = false
+        }
     }
 
-    inner class NetClientCallBack : NetClient.Callback {
-        private val tag = NetClientCallBack::class.simpleName
+    private val pcmLock = Any()
+    private val prebuffer = java.io.ByteArrayOutputStream()
+    private var prebuffering = true
+    private var prebufferLimit = 0
+    private var writeErrorLogged = false
 
-        override val scope: CoroutineScope = MainScope() + CoroutineName("NetClientCallbackScope")
+    inner class SessionCallback : SessionManager.Callback {
+        private val tag = SessionCallback::class.simpleName
 
-        override suspend fun log(message: String) {
-//            Log.d(tag, "logMessage: $message")
+        override suspend fun onStatus(message: String) {
             AudioPlayer.message = message
         }
 
-        override suspend fun onReceiveAudioFormat(format: Client.AudioFormat) {
+        override suspend fun onPlaybackFormat(format: Client.AudioFormat) {
+            releaseTrack()
+
             val encoding = when (format.encoding) {
                 Client.AudioFormat.Encoding.ENCODING_PCM_FLOAT -> AudioFormat.ENCODING_PCM_FLOAT
                 Client.AudioFormat.Encoding.ENCODING_PCM_8BIT -> AudioFormat.ENCODING_PCM_8BIT
@@ -208,9 +245,7 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     AudioFormat.ENCODING_INVALID
                 }
 
-                else -> {
-                    AudioFormat.ENCODING_INVALID
-                }
+                else -> AudioFormat.ENCODING_INVALID
             }
 
             val channelMask = when (format.channels) {
@@ -225,14 +260,9 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                 else -> AudioFormat.CHANNEL_INVALID
             }
 
-            Log.i(
-                tag,
-                "encoding: $encoding, channelMask: $channelMask, sampleRate: ${format.sampleRate}"
-            )
+            Log.i(tag, "encoding: $encoding, channelMask: $channelMask, sampleRate: ${format.sampleRate}")
 
-            val minBufferSize =
-                AudioTrack.getMinBufferSize(format.sampleRate, channelMask, encoding)
-
+            val minBufferSize = AudioTrack.getMinBufferSize(format.sampleRate, channelMask, encoding)
             Log.i(tag, "min buffer size: $minBufferSize bytes")
 
             val audioConfig = context.audioConfigDataStore.data.first()
@@ -242,11 +272,6 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     R.string.default_buffer_scale
                 )).toInt()
             Log.i(tag, "buffer scale: $bufferScale")
-
-            _loudnessEnhancer?.run {
-                release()
-            }
-            _loudnessEnhancer = null
 
             _audioTrack = AudioTrack.Builder()
                 .setAudioAttributes(
@@ -318,72 +343,45 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             message = context.getString(R.string.label_started)
         }
 
-        private val prebuffer = java.io.ByteArrayOutputStream()
-        private var prebuffering = true
-        private var prebufferLimit = 0
-        private var writeErrorLogged = false
+        override suspend fun onPlaybackStopped() {
+            releaseTrack()
+            _state = state.buildUpon()
+                .setPlaybackState(Player.STATE_BUFFERING)
+                .build()
+            invalidateState()
+        }
 
         private fun writePcm(bytes: ByteArray, size: Int) {
-            val written = audioTrack.write(bytes, 0, size, AudioTrack.WRITE_NON_BLOCKING)
+            val track = _audioTrack ?: return
+            val written = track.write(bytes, 0, size, AudioTrack.WRITE_NON_BLOCKING)
             if (written < 0 && !writeErrorLogged) {
                 writeErrorLogged = true
                 Log.e(tag, "AudioTrack.write failed: $written")
             }
         }
 
-        override suspend fun onReceiveAudioData(audioData: ByteBuffer) {
+        override suspend fun onAudioData(audioData: ByteBuffer) {
+            val track = _audioTrack ?: return
             val bytes = ByteArray(audioData.remaining())
             audioData.get(bytes)
 
-            if (prebuffering) {
-                if (prebufferLimit == 0) {
-                    // 60 ms of audio absorbs the jitter of tunnels and Wi-Fi
-                    prebufferLimit = maxOf(4096, audioTrack.sampleRate * audioTrack.channelCount * 2 * 60 / 1000)
-                }
-                prebuffer.write(bytes)
-                if (prebuffer.size() < prebufferLimit) {
+            synchronized(pcmLock) {
+                if (prebuffering) {
+                    if (prebufferLimit == 0) {
+                        // 60 ms of audio absorbs the jitter of tunnels and Wi-Fi
+                        prebufferLimit = maxOf(4096, track.sampleRate * track.channelCount * 2 * 60 / 1000)
+                    }
+                    prebuffer.write(bytes)
+                    if (prebuffer.size() < prebufferLimit) {
+                        return
+                    }
+                    val pending = prebuffer.toByteArray()
+                    prebuffer.reset()
+                    prebuffering = false
+                    writePcm(pending, pending.size)
                     return
                 }
-                val pending = prebuffer.toByteArray()
-                prebuffer.reset()
-                prebuffering = false
-                writePcm(pending, pending.size)
-                return
-            }
-
-            writePcm(bytes, bytes.size)
-        }
-
-        override suspend fun onError(message: String?, cause: Throwable?) {
-            // switch to retryScope to prevent NetClient cancel callback scope
-            retryScope.launch {
-
-                netClient.stop()
-
-                val reason = message ?: cause?.stackTraceToString()
-                var wait = 3
-                while (wait > 0) {
-                    log("$reason, ${context.getString(R.string.label_retry).format(wait)}")
-                    delay(1.seconds)
-                    --wait
-                }
-
-                _state = state.buildUpon()
-                    .setPlayerError(null)
-                    .setPlaybackState(Player.STATE_BUFFERING)
-                    .build()
-                invalidateState()
-
-                val networkConfig = context.networkConfigDataStore.data.first()
-                val host = networkConfig[stringPreferencesKey(NetworkConfigKeys.HOST)]
-                    ?: context.getString(R.string.default_host)
-                val port = networkConfig[intPreferencesKey(NetworkConfigKeys.PORT)]
-                    ?: context.getInteger(R.integer.default_port)
-                netClient.start(
-                    host = host,
-                    port = port,
-                    callback = NetClientCallBack()
-                )
+                writePcm(bytes, bytes.size)
             }
         }
     }

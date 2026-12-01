@@ -1,3 +1,28 @@
 .vscode
 out/
 dist/bin/
+
+# local build, sync and test artifacts
+_dev.bundle
+_recvtest*.pcm
+build-msvc/
+build_as_cmd.cmd
+_apk_build.log
+build_cfg.log
+
+_q*
+_tone.pid
+_build.ps1
+_nx733j.ps1
+_probe.ps1
+
+_v3test.*
+
+# local test artifacts
+_*.pcm
+_*.out
+_*.err
+
+# central build output
+compiled/
+

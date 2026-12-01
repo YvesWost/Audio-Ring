@@ -22,8 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -48,10 +47,7 @@ import kotlinx.serialization.Serializable
 
 sealed class Route {
     @Serializable
-    data object Home : Route()
-
-    @Serializable
-    data object Audio : Route()
+    data object Connect : Route()
 
     @Serializable
     data object Settings : Route()
@@ -63,8 +59,7 @@ data class TopLevelRoute(val label: String, val icon: ImageVector, val route: Ro
 fun MainScreen() {
     val context = LocalContext.current
     val topLevelRoutes = listOf(
-        TopLevelRoute(context.getString(R.string.label_home), Icons.Default.Home, Route.Home),
-        TopLevelRoute(context.getString(R.string.label_audio), Icons.Default.Audiotrack, Route.Audio),
+        TopLevelRoute(context.getString(R.string.label_tab_connect), Icons.Default.Link, Route.Connect),
         TopLevelRoute(context.getString(R.string.label_settings), Icons.Default.Settings, Route.Settings),
     )
 
@@ -96,13 +91,12 @@ fun MainScreen() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Route.Home,
+            startDestination = Route.Connect,
             modifier = Modifier.padding(innerPadding),
             enterTransition = { fadeIn(animationSpec = tween(100)) },
             exitTransition = { fadeOut(animationSpec = tween(100)) },
         ) {
-            composable<Route.Home> { HomeScreen() }
-            composable<Route.Audio> { AudioScreen() }
+            composable<Route.Connect> { SessionScreen() }
             composable<Route.Settings> { SettingsScreen() }
         }
     }

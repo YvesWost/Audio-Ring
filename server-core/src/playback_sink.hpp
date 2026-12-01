@@ -27,4 +27,7 @@ public:
 
 std::unique_ptr<playback_sink> make_playback_sink();
 
+// Whether this platform has a working playback sink (Linux is a stub).
+bool playback_supported();
+
 #endif // AUDIO_SHARE_PLAYBACK_SINK_HPP

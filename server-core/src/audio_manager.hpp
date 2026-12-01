@@ -29,6 +29,8 @@
 #include <mutex>
 #include <sstream>
 #include <thread>
+#include <atomic>
+#include <fstream>
 
 #include "playback_sink.hpp"
 
@@ -72,19 +74,43 @@ public:
         return is;
     }
 
+    enum class source_t {
+        loopback, // render endpoint captured in loopback mode (system audio)
+        device,   // recording endpoint (microphone, line in, ...)
+        tone,     // deterministic test pattern, no audio device needed
+    };
+
     struct capture_config {
+        source_t source = source_t::loopback;
         std::string endpoint_id;
         encoding_t encoding = encoding_t::encoding_default;
         int channels = 0;
         int sample_rate = 0;
     };
 
+    // "capture:<id>" endpoint ids select a recording device; keep the helper
+    // so UI lists and the CLI can share one convention.
+    static source_t source_from_endpoint_id(const std::string& id) {
+        return id.rfind("capture:", 0) == 0 ? source_t::device : source_t::loopback;
+    }
+
     audio_manager();
     ~audio_manager();
 
-    void start_loopback_recording(std::shared_ptr<network_manager> network_manager, const capture_config& config);
+    // Capture is started when the first send stream is accepted and stopped
+    // when the last one goes away; it is restartable.
+    void start_capture(std::shared_ptr<network_manager> network_manager, const capture_config& config);
+    void stop_capture();
+    bool is_capture_running() const;
     void stop();
     void do_loopback_recording(std::shared_ptr<network_manager> network_manager, const capture_config& config);
+    void do_loopback_recording_inner(std::shared_ptr<network_manager> network_manager, const capture_config& config);
+    void do_tone_capture(std::shared_ptr<network_manager> network_manager);
+
+    // The capture thread publishes the *actual* device format once the stream
+    // is initialized; senders must wait for it before announcing STREAM_START.
+    void publish_capture_format();
+    bool get_capture_format(AudioFormat& out);
 
     std::string get_format_binary();
 
@@ -92,7 +118,7 @@ public:
 
     std::string get_default_endpoint();
 
-    // Playback direction (phone -> PC).
+    // Playback direction (peer -> this device).
     struct playback_config {
         std::string endpoint_id; // empty or "default" means the default device
     };
@@ -101,15 +127,23 @@ public:
     void stop_playback();
     void push_playback_audio(const void* data, size_t size);
     bool is_playback_running() const;
-    
+
+    // Whether this build can play received audio at all (Linux sink is a stub).
+    static bool can_play();
+
+    // Diagnostics: append every received PCM block to a raw file.
+    void set_recv_dump_path(const std::string& path);
+
 private:
     std::thread _record_thread;
     std::atomic_bool _stopped;
     std::shared_ptr<AudioFormat> _format;
+    std::atomic_bool _format_ready { false };
 
     playback_config _playback_config;
     std::unique_ptr<playback_sink> _playback;
     mutable std::mutex _playback_mutex;
+    std::ofstream _recv_dump;
 };
 
 #endif // !BASIC_AUDIO_MANAGER_HPP

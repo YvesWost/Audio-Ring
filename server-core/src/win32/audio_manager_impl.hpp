@@ -29,6 +29,9 @@ class audio_manager_impl {
 public:
     audio_manager_impl();
     ~audio_manager_impl();
+
+    // The WASAPI capture loop polls the _stopped flag; nothing to do here.
+    void request_capture_stop() {}
 };
 
 } // namespace detail

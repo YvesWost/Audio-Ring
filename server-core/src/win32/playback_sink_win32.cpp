@@ -58,6 +58,14 @@ public:
         _queued_bytes = 0;
         _running = false;
 
+        // Diagnostics: "null" accepts and discards audio without opening a
+        // device, so headless tests do not blast noise out of the speakers.
+        if (endpoint_id == "null") {
+            _running = true;
+            spdlog::info("playback started on null sink: {} Hz, {} ch", sample_rate, channels);
+            return;
+        }
+
         std::promise<std::string> ready;
         auto fut = ready.get_future();
         _thread = std::thread([this, ready = std::move(ready)]() mutable {
@@ -263,6 +271,10 @@ private:
 
 std::unique_ptr<playback_sink> make_playback_sink() {
     return std::make_unique<wasapi_playback_sink>();
+}
+
+bool playback_supported() {
+    return true;
 }
 
 #endif // _WINDOWS

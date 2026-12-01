@@ -20,9 +20,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -30,32 +33,45 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.os.bundleOf
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.ui.MainActivity
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
 
 /**
- * Foreground service that streams the phone microphone or internal audio to
- * the PC while the playback session is independent.
+ * Foreground service that captures the microphone or internal audio and
+ * feeds it into the shared peer session (SessionManager). The session itself
+ * is owned by PlaybackService; if it is not running yet we start it through
+ * the media controller so sending works even without the UI.
  */
 class CaptureService : Service() {
 
-    private val tag = CaptureService::class.simpleName
+    private val tag: String = CaptureService::class.simpleName ?: "CaptureService"
 
     private fun log(message: String) {
-        Log.d(tag, message)
+        AppLog.d(tag, message)
     }
 
-    private val client = CaptureClient()
+    override fun onCreate() {
+        super.onCreate()
+        AppLog.init(this)
+        log("onCreate")
+    }
+
     private val capture = AudioCapture(this)
+    private val scope = MainScope()
 
     private var projection: MediaProjection? = null
+    private var keepAliveDisplay: VirtualDisplay? = null
 
     companion object {
         const val ACTION_START = "io.github.mkckr0.audio_share_app.action.START_CAPTURE"
         const val ACTION_STOP = "io.github.mkckr0.audio_share_app.action.STOP_CAPTURE"
         const val EXTRA_SOURCE = "source"
-        const val EXTRA_HOST = "host"
-        const val EXTRA_PORT = "port"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
 
@@ -81,12 +97,25 @@ class CaptureService : Service() {
 
             ACTION_START -> {
                 val source = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MIC
-                val host = intent.getStringExtra(EXTRA_HOST) ?: return START_NOT_STICKY
-                val port = intent.getIntExtra(EXTRA_PORT, 65530)
-                log("start source=$source host=$host port=$port")
+                log("start source=$source")
+                // Android 14+ requires the foreground service (type mediaProjection)
+                // to be promoted BEFORE getMediaProjection(); the reverse order makes
+                // getMediaProjection throw and leaves the service never promoted.
                 startForegroundCompat(source)
                 log("foreground ok")
-                startStreaming(source, host, port, intent)
+
+                if (source == SOURCE_INTERNAL) {
+                    try {
+                        createProjection(intent)
+                        log("projection ok")
+                    } catch (e: Exception) {
+                        AppLog.e(tag, "create projection failed", e)
+                        Log.wtf(tag, "create projection failed", e)
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                }
+                startStreaming(source)
                 return START_STICKY
             }
         }
@@ -127,43 +156,79 @@ class CaptureService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun startStreaming(source: String, host: String, port: Int, intent: Intent) {
+    private fun createProjection(intent: Intent) {
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        } ?: throw IllegalArgumentException("missing MediaProjection result")
+
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projection = manager.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("getMediaProjection returned null")
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                AppLog.d(tag, "MediaProjection stopped")
+                stopSelf()
+            }
+        }, null)
+
+        // Android 14+ tears down a projection session that never creates a
+        // virtual display, which silently killed our audio-only capture. Keep
+        // a 1x1 display alive for the lifetime of the session.
+        try {
+            keepAliveDisplay = projection?.createVirtualDisplay(
+                "audio-share",
+                1,
+                1,
+                160,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                null,
+                null,
+                null
+            )
+            log("keepalive display created=${keepAliveDisplay != null}")
+        } catch (e: Exception) {
+            Log.e(tag, "keepalive display failed", e)
+            Log.wtf(tag, "keepalive display failed", e)
+        }
+    }
+
+    private fun startStreaming(source: String) {
         try {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
 
-            if (audioSource == AudioCapture.Source.INTERNAL) {
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-                val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
-                } ?: throw IllegalArgumentException("missing MediaProjection result")
-
-                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                projection = manager.getMediaProjection(resultCode, data)
-                projection?.registerCallback(object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        Log.d(tag, "MediaProjection stopped")
-                        stopSelf()
-                    }
-                }, null)
-            }
-
-            log("client.start")
-            client.start(host, port) { message ->
-                log("client error: $message")
-                stopSelf()
-            }
-
             log("capture.start")
             capture.start(audioSource, projection) { pcm ->
-                client.send(pcm)
+                SessionManager.sendPcm(pcm)
             }
             log("capture started")
             isRunning = true
+            SessionManager.setCaptureActive(true)
+
+            // Make sure the peer session exists; PlaybackService owns it.
+            if (!SessionManager.isRunning) {
+                scope.launch {
+                    try {
+                        val sessionToken = SessionToken(
+                            this@CaptureService,
+                            ComponentName(this@CaptureService, PlaybackService::class.java)
+                        )
+                        val controller = MediaController.Builder(this@CaptureService, sessionToken)
+                            .setConnectionHints(bundleOf("src" to "CaptureService"))
+                            .buildAsync().await()
+                        controller.play()
+                        controller.release()
+                    } catch (e: Exception) {
+                        log("start session failed: ${e.message}")
+                    }
+                }
+            }
         } catch (e: Exception) {
-            log(e.stackTraceToString())
+            AppLog.e(tag, "capture start failed", e)
+            Log.wtf(tag, "capture start failed", e)
             stopSelf()
         }
     }
@@ -171,8 +236,10 @@ class CaptureService : Service() {
     override fun onDestroy() {
         log("onDestroy")
         isRunning = false
+        SessionManager.setCaptureActive(false)
         capture.stop()
-        client.stop()
+        keepAliveDisplay?.release()
+        keepAliveDisplay = null
         projection?.stop()
         projection = null
         super.onDestroy()

@@ -4,9 +4,22 @@
     <string name="label_home">首页</string>
     <string name="label_audio">音频</string>
     <string name="label_settings">设置</string>
+    <string name="label_tab_connect">连接</string>
+    <string name="label_tab_listen">监听</string>
+    <string name="label_tab_receive">接收</string>
+    <string name="label_connect_hint">主动连接对端的监听端口，接收并播放对端声音</string>
+    <string name="label_listen_hint">开放本机端口服务接收端，本端只发送不播放</string>
+    <string name="label_session_hint">监听与接收互斥，同一时间只能运行一种</string>
+    <string name="label_listen_blocked">正在接收，监听暂不可用</string>
+    <string name="label_receive_blocked">正在监听，接收暂不可用</string>
+    <string name="label_session_running">会话运行中</string>
+    <string name="label_idle">空闲</string>
     <!-- Home Screen -->
     <string name="label_host">主机</string>
     <string name="label_port">端口</string>
+    <string name="label_mode_connect">连接</string>
+    <string name="label_mode_listen">监听</string>
+    <string name="label_listen_port">监听端口</string>
     <!-- Audio Screen -->
     <string name="label_audio_track">音轨</string>
     <string name="label_volume_linear_gain">音量（线性增益）</string>
@@ -52,13 +65,20 @@
     <string name="label_timeout">连接超时</string>
     <string name="label_unresolved_address">无法解析的地址</string>
     <string name="label_connecting">正在连接</string>
-    <string name="label_send_to_pc">向电脑发送声音</string>
+    <string name="label_listening">监听中</string>
+    <string name="label_connected_n">已连接（%1$d）</string>
+    <string name="label_reject_busy">对端播放设备被占用</string>
+    <string name="label_reject_no_capture">对端未开启发送</string>
+    <string name="label_reject_format">对端拒绝了音频格式</string>
+    <string name="label_reject_version">协议版本不匹配</string>
+    <string name="label_reject_generic">流被拒绝（%1$d）</string>
+    <string name="label_send_to_pc">发送音频（采集）</string>
     <string name="label_send_source">声音来源</string>
     <string name="label_send_source_off">关闭</string>
     <string name="label_send_source_mic">麦克风</string>
     <string name="label_send_source_internal">设备声音</string>
     <string name="label_mic_permission_denied">未授予麦克风权限</string>
     <string name="label_capture_channel">声音发送</string>
-    <string name="label_capture_title">正在向电脑发送声音</string>
+    <string name="label_capture_title">正在发送声音</string>
     <string name="label_capture_text">点击打开 Audio Share</string>
 </resources>
