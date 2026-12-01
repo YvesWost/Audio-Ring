@@ -205,7 +205,14 @@ class CaptureService : Service() {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
 
             log("capture.start")
+            var chunks = 0
+            var sentBytes = 0L
             capture.start(audioSource, projection) { pcm ->
+                chunks++
+                if (chunks == 1 || chunks % 50 == 0) {
+                    log("pcm chunk=$chunks bytes=${pcm.size} total=$sentBytes session=$SessionManager.isRunning")
+                }
+                sentBytes += pcm.size
                 SessionManager.sendPcm(pcm)
             }
             log("capture started")
