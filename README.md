@@ -34,6 +34,8 @@
 
 Audio Share can share Windows/Linux computer's audio to Android phone over network, so your phone becomes the speaker of computer. (You needn't buy a new speaker😄.)
 
+On Windows the direction can also be reversed: the phone streams its microphone or internal audio back to the PC, which plays it on a selected output device. Both directions can run at the same time.
+
 
 ## Screenshots
 
@@ -67,6 +69,37 @@ Audio Share can share Windows/Linux computer's audio to Android phone over netwo
 - Just run `as-cmd -b` to start the server. It will use the first LAN address as the host with the port `65530` and select a default audio endpoint. Most of the time, it works fine. If not, then use `as-cmd -h` to see the help, and set the proper arguments.
 - The Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
 - Install APK to your phone and open it. Modify the "Host" part to make sure it's same as the value of previous step, such as `192.168.xxx.xxx`. Click "▶" button and enjoy the audio🎶.
+
+
+## Sending the Phone's Audio to the PC (Duplex)
+
+The phone can send audio to the PC while it receives the PC's audio. The two directions are independent sessions, so starting or stopping one does not disturb the other.
+
+- **Server side (Windows only for now)**: pick the output device in the "Playback (phone to PC)" list of the Server tab, or pass `--playback-endpoint=<device id>` (empty means the default device). On Linux the uplink is rejected because the PipeWire playback sink is not implemented yet.
+- **Phone side**: Settings → "Send audio to the PC" → "Microphone" or "Device audio".
+    - Microphone needs the RECORD_AUDIO permission and runs in a foreground service.
+    - Device audio uses MediaProjection + AudioPlaybackCapture (Android 10+). Android asks for screen-capture consent each time it is started, apps can opt out of being captured, and DRM / call audio is never captured.
+    - The uplink is always PCM 16 bit, 48 kHz, stereo; the PC converts it to the device format with WASAPI.
+    - Only one phone can send at a time.
+- **Avoid the feedback loop**: if the PC plays the phone's audio on its speakers while capturing "system audio" (loopback) for the phone, that audio is captured again and sent back. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback.
+
+## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
+
+Audio Share only needs plain IP reachability between the phone and the PC: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the server is bound to an address the tunnel can reach.
+
+1. **Bind the server to all interfaces** (recommended) or to the tunnel address of the PC.
+   - GUI: pick `0.0.0.0` in the "Host" list of the Server tab, or type it.
+   - CMD: `as-cmd --bind=0.0.0.0`
+   - Or bind the tunnel address directly: `as-cmd --bind=100.x.y.z` (tailnet) / `as-cmd --bind=10.147.20.x` (ZeroTier).
+   - Always use the `--bind=value` form. `--bind` is declared with an implicit value, so `-b 0.0.0.0` silently keeps the default address instead of parsing the argument.
+   Binding the usual LAN address (e.g. `192.168.1.10`) is not enough: packets arriving through the tunnel adapter are addressed to the tunnel IP and will be refused.
+2. **Keep the MTU at the default `1280`.** The server splits the PCM stream into UDP datagrams that fit `mtu - 28` bytes. Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); an oversized datagram is dropped silently and the audio stutters or clicks.
+   - GUI: the "MTU" field in the Server tab (saved as `mtu` under `[Network]` in `config.ini`).
+   - CMD: `as-cmd --bind=0.0.0.0 --mtu 1280`
+   Only raise it (up to 1500) when the whole path is plain Ethernet/Wi-Fi: `--mtu 1500`.
+3. **Type the tunnel IP of the PC in the Android app** ("Host" field). The app does not discover servers.
+4. **If the phone can connect over LAN but not over the tunnel**, check Windows Firewall. "Repair Firewall" only creates rules for the currently active non-public profiles, and a tunnel adapter is often classified as Public. In that case allow `AudioShareServer.exe` for all profiles manually (Windows Security → Firewall & network protection → Allow an app through firewall), or set the tunnel network to Private.
+5. The server binds IPv4 only. Use the IPv4 address of the tunnel (`100.x.y.z` on Tailscale); IPv6-only setups are not supported.
 
 
 ## Configure Firewall Rules on Linux
@@ -126,7 +159,7 @@ https://developer.android.com/reference/android/media/AudioFormat#encoding
 
 Audio Share support these 5 kinds of PCM format, but whether specific format is available depends on the audio endpoint.
 
-On Windows, the default capture audio format depends on the audio endpoint's default format. You may change it by setting Sound Panel(`mmsys.cpl`). In Sound Panel's `Playback` tab, right click one available endpoint, and open Properties Panel, and select `Advanced` tab, and change `Default Format` and click `Apply`. This can be also done in `Realtek Audio Console`, if you use a Realtek audio card. The capture audio format must has the same channels and sample rate with the audio endpoint. So if you want to change them, you can only open Sound Panel and set default format. To be compatible with Linux, the `as-cmd` can still set the `--channels` or `--sample-rate` on Windows. However, it will fallback to the proper audio format, because it doesn't support the expected in most cases.
+On Windows, the default capture encoding is 16 bit integer PCM at the audio endpoint's channel count and sample rate. Float PCM is offered as an option, but some phones reject writes to float `AudioTrack`s, so 16 bit stays the default. The channel count and sample rate still follow the audio endpoint's default format. You may change the format by setting Sound Panel(`mmsys.cpl`). In Sound Panel's `Playback` tab, right click one available endpoint, and open Properties Panel, and select `Advanced` tab, and change `Default Format` and click `Apply`. This can be also done in `Realtek Audio Console`, if you use a Realtek audio card. The capture audio format must has the same channels and sample rate with the audio endpoint. So if you want to change them, you can only open Sound Panel and set default format. To be compatible with Linux, the `as-cmd` can still set the `--channels` or `--sample-rate` on Windows. However, it will fallback to the proper audio format, because it doesn't support the expected in most cases.
 
 https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats
 

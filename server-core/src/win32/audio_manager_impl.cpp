@@ -116,14 +116,25 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
 
     HRESULT hr;
 
+    // "capture:<device id>" selects a recording endpoint (microphone, line in,
+    // virtual cable output). Everything else is a render endpoint captured in
+    // loopback mode, which covers speakers, headphones and virtual cables.
+    bool is_capture = false;
+    std::string endpoint_id = config.endpoint_id;
+    constexpr std::string_view capture_prefix = "capture:";
+    if (endpoint_id.rfind(capture_prefix, 0) == 0) {
+        is_capture = true;
+        endpoint_id = endpoint_id.substr(capture_prefix.size());
+    }
+
     auto pEnumerator = wil::CoCreateInstance<MMDeviceEnumerator, IMMDeviceEnumerator>();
 
     wil::com_ptr<IMMDevice> pEndpoint;
-    if (config.endpoint_id.empty() || config.endpoint_id == "default") {
-        hr = pEnumerator->GetDefaultAudioEndpoint(eRender, eConsole, &pEndpoint);
+    if (endpoint_id.empty() || endpoint_id == "default") {
+        hr = pEnumerator->GetDefaultAudioEndpoint(is_capture ? eCapture : eRender, eConsole, &pEndpoint);
         exit_on_failed(hr, "can't find default audio endpoint");
     } else {
-        hr = pEnumerator->GetDevice(mbs_to_wchars(config.endpoint_id).c_str(), &pEndpoint);
+        hr = pEnumerator->GetDevice(mbs_to_wchars(endpoint_id).c_str(), &pEndpoint);
         exit_on_failed(hr);
     }
 
@@ -149,16 +160,20 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
         pCaptureFormat = wil::make_unique_cotaskmem<WAVEFORMATEX>(*pMixFormat);
     }
     
-    if (config.encoding == encoding_t::encoding_invalid) {
+    // "default" means 16 bit PCM at the device rate and channel count. Float
+    // tracks cannot be written on some phones, so 16 bit is the safe default.
+    auto encoding = config.encoding == encoding_t::encoding_default ? encoding_t::encoding_s16 : config.encoding;
+
+    if (encoding == encoding_t::encoding_invalid) {
         spdlog::error("invalid encoding");
         return;
-    } else if (config.encoding != encoding_t::encoding_default) {
+    } else if (encoding != encoding_t::encoding_default) {
         if (pCaptureFormat->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
-            ((PWAVEFORMATEXTENSIBLE)pCaptureFormat.get())->SubFormat = config.encoding == encoding_t::encoding_f32 ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
+            ((PWAVEFORMATEXTENSIBLE)pCaptureFormat.get())->SubFormat = encoding == encoding_t::encoding_f32 ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
         } else {
-            pCaptureFormat->wFormatTag = config.encoding == encoding_t::encoding_f32 ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
+            pCaptureFormat->wFormatTag = encoding == encoding_t::encoding_f32 ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM;
         }
-        switch (config.encoding) {
+        switch (encoding) {
         case encoding_t::encoding_f32:
             pCaptureFormat->wBitsPerSample = 32;
             break;
@@ -220,7 +235,8 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
     exit_on_failed(hr);
 
     REFERENCE_TIME hnsRequestedDuration = REFTIMES_PER_SEC; // 1s buffer
-    hr = pAudioClient->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, hnsRequestedDuration, 0, pCaptureFormat.get(), nullptr);
+    DWORD stream_flags = is_capture ? 0 : AUDCLNT_STREAMFLAGS_LOOPBACK;
+    hr = pAudioClient->Initialize(AUDCLNT_SHAREMODE_SHARED, stream_flags, hnsRequestedDuration, 0, pCaptureFormat.get(), nullptr);
     exit_on_failed(hr);
 
     UINT32 bufferFrameCount {};
@@ -295,35 +311,43 @@ audio_manager::endpoint_list_t audio_manager::get_endpoint_list()
 
     auto pEnumerator = wil::CoCreateInstance<MMDeviceEnumerator, IMMDeviceEnumerator>();
 
-    wil::com_ptr<IMMDeviceCollection> pCollection;
-    hr = pEnumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &pCollection);
-    exit_on_failed(hr, "EnumAudioEndpoints", __func__);
-
-//    print_endpoints(pCollection);
-
-    UINT count {};
-    hr = pCollection->GetCount(&count);
-    exit_on_failed(hr, "GetCount", __func__);
-
     endpoint_list_t endpoint_list;
 
-    for (UINT i = 0; i < count; ++i) {
-        wil::com_ptr<IMMDevice> pEndpoint;
-        hr = pCollection->Item(i, &pEndpoint);
-        exit_on_failed(hr, "Item", __func__);
+    const std::pair<EDataFlow, const char*> flows[] = {
+        { eRender, "[Loopback] " },
+        { eCapture, "[Capture] " },
+    };
 
-        wil::unique_cotaskmem_ptr<WCHAR> pwszID;
-        hr = pEndpoint->GetId(wil::out_param(pwszID));
-        exit_on_failed(hr, "GetId", __func__);
-        auto endpoint_id = wchars_to_mbs((LPWSTR)pwszID.get());
+    for (auto [flow, label] : flows) {
+        wil::com_ptr<IMMDeviceCollection> pCollection;
+        hr = pEnumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &pCollection);
+        exit_on_failed(hr, "EnumAudioEndpoints", __func__);
 
-        wil::com_ptr<IPropertyStore> pProps;
-        hr = pEndpoint->OpenPropertyStore(STGM_READ, &pProps);
-        exit_on_failed(hr, "OpenPropertyStore", __func__);
+        UINT count {};
+        hr = pCollection->GetCount(&count);
+        exit_on_failed(hr, "GetCount", __func__);
 
-        auto name = get_device_name(pProps.get());
+        for (UINT i = 0; i < count; ++i) {
+            wil::com_ptr<IMMDevice> pEndpoint;
+            hr = pCollection->Item(i, &pEndpoint);
+            exit_on_failed(hr, "Item", __func__);
 
-        endpoint_list.emplace_back(endpoint_id, name);
+            wil::unique_cotaskmem_ptr<WCHAR> pwszID;
+            hr = pEndpoint->GetId(wil::out_param(pwszID));
+            exit_on_failed(hr, "GetId", __func__);
+            auto endpoint_id = wchars_to_mbs((LPWSTR)pwszID.get());
+
+            wil::com_ptr<IPropertyStore> pProps;
+            hr = pEndpoint->OpenPropertyStore(STGM_READ, &pProps);
+            exit_on_failed(hr, "OpenPropertyStore", __func__);
+
+            auto name = get_device_name(pProps.get());
+
+            if (flow == eCapture) {
+                endpoint_id = "capture:" + endpoint_id;
+            }
+            endpoint_list.emplace_back(std::move(endpoint_id), std::string(label) + name);
+        }
     }
 
     return endpoint_list;

@@ -38,10 +38,12 @@ void CServerTabPanel::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_COMBO_HOST, m_comboBoxHost);
     DDX_Control(pDX, IDC_EDIT_PORT, m_editPort);
     DDX_Control(pDX, IDC_COMBO_AUDIO_ENDPOINT, m_comboBoxAudioEndpoint);
+    DDX_Control(pDX, IDC_COMBO_PLAYBACK, m_comboBoxPlayback);
     DDX_Control(pDX, IDC_BUTTON_SERVER, m_buttonServer);
     DDX_Control(pDX, IDC_BUTTON_RESET, m_buttonReset);
     DDX_Control(pDX, IDC_COMBO_ENCODING, m_comboEncoding);
     DDX_Control(pDX, IDC_BUTTON_SOUND_PANEL, m_buttonSoundPanel);
+    DDX_Control(pDX, IDC_EDIT_MTU, m_editMtu);
 }
 
 
@@ -60,6 +62,7 @@ BOOL CServerTabPanel::OnInitDialog()
 
     // TODO:  Add extra initialization here
     m_editPort.SetLimitText(5);
+    m_editMtu.SetLimitText(4);
 
     // init controls data
     this->OnBnClickedButtonReset();
@@ -84,6 +87,10 @@ void CServerTabPanel::OnBnClickedButtonReset()
     {
         m_comboBoxHost.ResetContent();
         auto address_list = network_manager::get_address_list();
+        // 0.0.0.0 listens on every interface, which is what a virtual LAN
+        // (Tailscale / ZeroTier / WireGuard) needs; a single LAN address would
+        // not accept traffic arriving through the tunnel adapter.
+        m_comboBoxHost.AddString(L"0.0.0.0");
         for (auto address : address_list) {
             auto nIndex = m_comboBoxHost.AddString(mbs_to_wchars(address).c_str());
         }
@@ -95,6 +102,11 @@ void CServerTabPanel::OnBnClickedButtonReset()
     // port
     {
         m_editPort.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"port", L"65530"));
+    }
+
+    // mtu
+    {
+        m_editMtu.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"mtu", L"1280"));
     }
 
     CString defaultString;
@@ -130,12 +142,44 @@ void CServerTabPanel::OnBnClickedButtonReset()
         }
     }
 
+    // playback device list (phone -> PC)
+    {
+        for (int nIndex = m_comboBoxPlayback.GetCount() - 1; nIndex >= 0; --nIndex) {
+            free(m_comboBoxPlayback.GetItemDataPtr(nIndex));
+        }
+        m_comboBoxPlayback.ResetContent();
+
+        int nDefaultIndex = m_comboBoxPlayback.AddString(defaultString);
+        m_comboBoxPlayback.SetItemDataPtr(nDefaultIndex, _wcsdup(L"default"));
+
+        auto endpoint_list = m_audio_manager->get_endpoint_list();
+        for (auto&& [id, name] : endpoint_list) {
+            // capture: entries are recording devices, not usable for playback
+            if (id.rfind("capture:", 0) == 0) {
+                continue;
+            }
+            int nIndex = m_comboBoxPlayback.AddString(mbs_to_wchars(name).c_str());
+            m_comboBoxPlayback.SetItemDataPtr(nIndex, _wcsdup(mbs_to_wchars(id).c_str()));
+        }
+
+        auto configPlayback = theApp.GetProfileStringW(L"Network", L"playback", L"default");
+        for (int nIndex = 0; nIndex < m_comboBoxPlayback.GetCount(); ++nIndex) {
+            if (configPlayback == (LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(nIndex)) {
+                m_comboBoxPlayback.SetCurSel(nIndex);
+                break;
+            }
+        }
+        if (m_comboBoxPlayback.GetCurSel() == CB_ERR) {
+            m_comboBoxPlayback.SetCurSel(nDefaultIndex);
+        }
+    }
+
     // encoding list
     {
         m_comboEncoding.ResetContent();
         using encoding_t = audio_manager::encoding_t;
         std::vector<std::pair<encoding_t, std::wstring>> array = {
-            { encoding_t::encoding_default, defaultString.GetString() },
+            { encoding_t::encoding_default, L"Default (16 bit integer PCM)" },
             { encoding_t::encoding_f32, L"32 bit floating-point PCM" },
             { encoding_t::encoding_s8, L"8 bit integer PCM" },
             { encoding_t::encoding_s16, L"16 bit integer PCM" },
@@ -181,20 +225,35 @@ void CServerTabPanel::OnBnClickedStartServer()
             return;
         }
 
+        CString host_str, port_str, mtu_str;
+        m_comboBoxHost.GetWindowTextW(host_str);
+        m_editPort.GetWindowTextW(port_str);
+        m_editMtu.GetWindowTextW(mtu_str);
+        std::string host = wchars_to_mbs(host_str.GetString());
+        std::uint16_t port = std::stoi(wchars_to_mbs(port_str.GetString()));
+        int mtu = _wtoi(mtu_str.GetString());
+        if (mtu < 576 || mtu > 9000) {
+            AfxMessageBox(L"MTU must be in range 576..9000", MB_OK | MB_ICONSTOP);
+            m_editMtu.SetFocus();
+            return;
+        }
+
         // start
         EnableInputControls(false);
         m_buttonServer.EnableWindow(false);
 
-        CString host_str, port_str;
-        m_comboBoxHost.GetWindowTextW(host_str);
-        m_editPort.GetWindowTextW(port_str);
-        std::string host = wchars_to_mbs(host_str.GetString());
-        std::uint16_t port = std::stoi(wchars_to_mbs(port_str.GetString()));
+        audio_manager::playback_config playback_config;
+        if (m_comboBoxPlayback.GetCurSel() != CB_ERR) {
+            playback_config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(m_comboBoxPlayback.GetCurSel()));
+        }
+        m_audio_manager->set_playback_config(playback_config);
+        theApp.WriteProfileStringW(L"Network", L"playback", mbs_to_wchars(playback_config.endpoint_id).c_str());
+
         audio_manager::capture_config config;
         config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(m_comboBoxAudioEndpoint.GetCurSel()));
         config.encoding = (audio_manager::encoding_t)m_comboEncoding.GetItemData(m_comboEncoding.GetCurSel());
         try {
-            m_network_manager->start_server(host, port, config);
+            m_network_manager->start_server(host, port, config, mtu);
         }
         catch (std::exception& e) {
             AfxMessageBox(CString(e.what()), MB_OK | MB_ICONSTOP);
@@ -214,6 +273,7 @@ void CServerTabPanel::OnBnClickedStartServer()
         m_buttonServer.SetFocus();
         theApp.WriteProfileStringW(L"Network", L"host", host_str);
         theApp.WriteProfileStringW(L"Network", L"port", port_str);
+        theApp.WriteProfileStringW(L"Network", L"mtu", mtu_str);
         theApp.WriteProfileStringW(L"Capture", L"endpoint", mbs_to_wchars(config.endpoint_id).c_str());
         theApp.WriteProfileInt(L"Capture", L"encoding", (int)config.encoding);
         theApp.WriteProfileInt(L"App", L"Running", true);
@@ -239,7 +299,9 @@ void CServerTabPanel::EnableInputControls(bool bEnable)
 {
     m_comboBoxHost.EnableWindow(bEnable);
     m_editPort.EnableWindow(bEnable);
+    m_editMtu.EnableWindow(bEnable);
     m_comboBoxAudioEndpoint.EnableWindow(bEnable);
+    m_comboBoxPlayback.EnableWindow(bEnable);
     m_buttonReset.EnableWindow(bEnable);
     m_comboEncoding.EnableWindow(bEnable);
     m_buttonSoundPanel.EnableWindow(bEnable);

@@ -26,8 +26,11 @@
 #endif
 
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <thread>
+
+#include "playback_sink.hpp"
 
 #include "client.pb.h"
 
@@ -88,11 +91,25 @@ public:
     endpoint_list_t get_endpoint_list();
 
     std::string get_default_endpoint();
+
+    // Playback direction (phone -> PC).
+    struct playback_config {
+        std::string endpoint_id; // empty or "default" means the default device
+    };
+    void set_playback_config(const playback_config& config);
+    void start_playback(int sample_rate, int channels);
+    void stop_playback();
+    void push_playback_audio(const void* data, size_t size);
+    bool is_playback_running() const;
     
 private:
     std::thread _record_thread;
     std::atomic_bool _stopped;
     std::shared_ptr<AudioFormat> _format;
+
+    playback_config _playback_config;
+    std::unique_ptr<playback_sink> _playback;
+    mutable std::mutex _playback_mutex;
 };
 
 #endif // !BASIC_AUDIO_MANAGER_HPP

@@ -40,7 +40,9 @@ public:
 	std::shared_ptr<network_manager> m_network_manager;
 	CComboBox m_comboBoxHost;
 	CEdit m_editPort;
+	CEdit m_editMtu;
 	CComboBox m_comboBoxAudioEndpoint;
+	CComboBox m_comboBoxPlayback;
 	CButton m_buttonServer;
 	CButton m_buttonReset;
 	CComboBox m_comboEncoding;

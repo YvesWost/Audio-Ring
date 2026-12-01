@@ -79,6 +79,8 @@ class NetClient(val context: Context) {
         CMD_GET_FORMAT,
         CMD_START_PLAY,
         CMD_HEARTBEAT,
+        CMD_START_CAPTURE,
+        CMD_STOP_CAPTURE,
     }
 
     interface Callback {
@@ -185,14 +187,31 @@ class NetClient(val context: Context) {
                 }
             }
 
+            // Keep the NAT / VPN relay mapping open. Without this the return path
+            // can expire after a while and the phone goes silent while TCP stays
+            // connected.
+            scope.launch {
+                while (true) {
+                    delay(10.seconds)
+                    try {
+                        udpSocket.writeIntLE(id, InetSocketAddress(host, port))
+                    } catch (e: Exception) {
+                        Log.d(tag, "udp keepalive failed: ${e.message}")
+                        return@launch
+                    }
+                }
+            }
+
             // audio data read loop
             scope.launch {
                 udpSocket.writeIntLE(id, InetSocketAddress(host, port))
 //                udpSocket.writeIntLE(id)
                 while (true) {
-                    val buf = udpSocket.readByteBuffer()
-                    _callback?.launch {
-                        onReceiveAudioData(buf.order(ByteOrder.LITTLE_ENDIAN))
+                    val buf = udpSocket.readAudioPayload()
+                    if (buf.remaining() > 0) {
+                        _callback?.launch {
+                            onReceiveAudioData(buf)
+                        }
                     }
                 }
             }

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20.0)
 
 project(audio-share
-	VERSION 0.3.4
+	VERSION 0.4.0
 	HOMEPAGE_URL "https://github.com/mkckr0/audio-share"
 )
 
@@ -31,11 +31,18 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS ../protos/client.proto)
 
 include_directories("src")
+if(${PLATFORM_NAME} STREQUAL "win32")
+	set(PLAYBACK_SINK_SRC "src/win32/playback_sink_win32.cpp")
+else()
+	set(PLAYBACK_SINK_SRC "src/linux/playback_sink_pipewire.cpp")
+endif()
+
 set(
 	lib_src_list
 	"src/network_manager.cpp"
 	"src/audio_manager.cpp"
 	"src/${PLATFORM_NAME}/audio_manager_impl.cpp"
+	${PLAYBACK_SINK_SRC}
 	${PROTO_SRCS}
 )
 
