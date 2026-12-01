@@ -42,7 +42,6 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -50,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.DatagramPacket
@@ -119,9 +119,6 @@ object SessionManager {
     @Volatile
     private var playbackOwner: PeerSession? = null
 
-    @Volatile
-    private var uplinkOwner: PeerSession? = null
-
     private val sendLock = Any()
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -141,13 +138,15 @@ object SessionManager {
         this.config = config
         this.callback = callback
 
-        scope = CoroutineScope(
+        val newScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO + CoroutineName("SessionManager") +
                 CoroutineExceptionHandler { _, cause ->
                     Log.d(tag, cause.stackTraceToString())
                 }
         )
-        selectorManager = SelectorManager(Dispatchers.IO)
+        scope = newScope
+        val selector = SelectorManager(Dispatchers.IO)
+        selectorManager = selector
 
         try {
             udp = if (config.mode == MODE_LISTEN) {
@@ -158,30 +157,30 @@ object SessionManager {
         } catch (e: Exception) {
             Log.d(tag, "bind udp failed: ${e.message}")
             val cb = callback
-            kotlinx.coroutines.MainScope().launch {
+            newScope.launch(Dispatchers.Main) {
                 try {
-                    cb?.onStatus("bind udp :${config.port} failed: ${e.message}")
+                    cb.onStatus("bind udp :${config.port} failed: ${e.message}")
                 } catch (_: Exception) {
                 }
             }
-            scope?.cancel()
-            scope = null
-            selectorManager?.close()
+            newScope.cancel()
+            selector.close()
             selectorManager = null
+            scope = null
             return
         }
         isRunning = true
-        udpThread = thread(name = "SessionUdpRecv") { udpRecvLoop() }
+        udpThread = thread(name = "SessionUdpRecv") { udpRecvLoop(ctx, config) }
 
         acquireLocks(ctx)
 
         if (config.mode == MODE_LISTEN) {
-            scope!!.launch { listenLoop() }
+            newScope.launch { listenLoop(config) }
         } else {
-            scope!!.launch { dialLoop() }
+            newScope.launch { dialLoop(config) }
         }
-        status()
-        maybeAutoStartCapture()
+        status(config.mode)
+        maybeAutoStartCapture(ctx, config)
     }
 
     fun stop() {
@@ -209,7 +208,6 @@ object SessionManager {
         sessions.forEach { it.closeTcp() }
         sessions.clear()
         playbackOwner = null
-        uplinkOwner = null
         releaseLocks()
     }
 
@@ -239,7 +237,6 @@ object SessionManager {
                         scope?.launch { s.stopUplink() }
                     }
                 }
-                uplinkOwner = null
             }
         }
     }
@@ -277,11 +274,11 @@ object SessionManager {
         }
     }
 
-    private fun localCaps(): Int {
+    private fun localCaps(of: Config): Int {
         var caps = PeerProtocol.CAP_PLAY or
             PeerProtocol.CAP_ENC_F32 or PeerProtocol.CAP_ENC_S8 or
             PeerProtocol.CAP_ENC_S16 or PeerProtocol.CAP_ENC_S24 or PeerProtocol.CAP_ENC_S32
-        if (config?.sendEnabled == true) {
+        if (of.sendEnabled) {
             caps = caps or PeerProtocol.CAP_CAPTURE
         }
         return caps
@@ -293,74 +290,72 @@ object SessionManager {
         .setSampleRate(48000)
         .build()
 
-    private fun uplinkFormat(): Client.AudioFormat = desiredFormat()
-
-    private fun listenLoop() {
-        val cfg = config ?: return
-        scope!!.launch {
-            while (isRunning) {
-                try {
-                    serverSocket = aSocket(selectorManager!!).tcp()
-                        .bind(io.ktor.network.sockets.InetSocketAddress("0.0.0.0", cfg.port))
-                    Log.d(tag, "listening on :${cfg.port}")
-                    status()
-                    while (isRunning) {
-                        val socket = serverSocket!!.accept()
-                        scope!!.launch {
-                            PeerSession(socket, PeerProtocol.ROLE_LISTENER).run()
-                        }
+    private suspend fun listenLoop(cfg: Config) {
+        val selector = selectorManager ?: return
+        val sc = scope ?: return
+        while (isRunning) {
+            try {
+                val server = aSocket(selector).tcp()
+                    .bind(io.ktor.network.sockets.InetSocketAddress("0.0.0.0", cfg.port))
+                serverSocket = server
+                Log.d(tag, "listening on :${cfg.port}")
+                status(cfg.mode)
+                while (isRunning) {
+                    val socket = server.accept()
+                    sc.launch {
+                        PeerSession(socket, PeerProtocol.ROLE_LISTENER, cfg).run()
                     }
-                } catch (e: Exception) {
-                    if (!isRunning) {
-                        break
-                    }
-                    Log.d(tag, "listen failed: ${e.message}")
-                    statusMessage("listen :${cfg.port} failed: ${e.message}, retry in 5s")
-                    try {
-                        serverSocket?.close()
-                    } catch (_: Exception) {
-                    }
-                    serverSocket = null
-                    delay(5000)
                 }
-            }
-        }
-    }
-
-    private fun dialLoop() {
-        val cfg = config ?: return
-        scope!!.launch {
-            var backoff = 1
-            while (isRunning) {
-                val began = SystemClock.elapsedRealtime()
-                status()
-                try {
-                    val socket = withTimeout(3000) {
-                        aSocket(selectorManager!!).tcp().connect(cfg.host, cfg.port)
-                    }
-                    PeerSession(socket, PeerProtocol.ROLE_DIALER).run()
-                } catch (e: Exception) {
-                    if (!isRunning) {
-                        break
-                    }
-                    Log.d(tag, "connect failed: ${e.message}")
-                    statusMessage("${e.message ?: "connect failed"}, retry in ${backoff}s")
-                }
+            } catch (e: Exception) {
                 if (!isRunning) {
                     break
                 }
-                if (SystemClock.elapsedRealtime() - began > 30000) {
-                    backoff = 1 // stable session, reset backoff
+                Log.d(tag, "listen failed: ${e.message}")
+                statusMessage("listen :${cfg.port} failed: ${e.message}, retry in 5s")
+                try {
+                    serverSocket?.close()
+                } catch (_: Exception) {
                 }
-                delay(backoff * 1000L)
-                backoff = min(backoff * 2, 15)
+                serverSocket = null
+                delay(5000)
             }
         }
     }
 
-    private fun udpRecvLoop() {
+    private suspend fun dialLoop(cfg: Config) {
+        val selector = selectorManager ?: return
+        val sc = scope ?: return
+        var backoff = 1
+        while (isRunning) {
+            val began = SystemClock.elapsedRealtime()
+            status(cfg.mode)
+            try {
+                val socket = withTimeout(3000) {
+                    aSocket(selector).tcp().connect(cfg.host, cfg.port)
+                }
+                PeerSession(socket, PeerProtocol.ROLE_DIALER, cfg).run()
+            } catch (e: Exception) {
+                if (!isRunning) {
+                    break
+                }
+                Log.d(tag, "connect failed: ${e.message}")
+                statusMessage("${e.message ?: "connect failed"}, retry in ${backoff}s")
+            }
+            if (!isRunning) {
+                break
+            }
+            if (SystemClock.elapsedRealtime() - began > 30000) {
+                backoff = 1 // stable session, reset backoff
+            }
+            delay(backoff * 1000L)
+            backoff = min(backoff * 2, 15)
+        }
+    }
+
+    private fun udpRecvLoop(ctx: Context, cfg: Config) {
         val buffer = ByteArray(65536)
         val packet = DatagramPacket(buffer, buffer.size)
+        val sc = scope ?: return
         while (isRunning) {
             try {
                 udp?.receive(packet) ?: break
@@ -388,7 +383,7 @@ object SessionManager {
             val payload = ByteBuffer.wrap(buffer.copyOfRange(PeerProtocol.UDP_HEADER_SIZE, packet.length))
                 .order(ByteOrder.LITTLE_ENDIAN)
             val cb = callback ?: continue
-            scope?.launch(audioDispatcher) {
+            sc.launch(audioDispatcher) {
                 try {
                     cb.onAudioData(payload)
                 } catch (e: Exception) {
@@ -399,14 +394,14 @@ object SessionManager {
         Log.d(tag, "udp recv loop ended")
     }
 
-    private fun status() {
+    private fun status(mode: String) {
         val ctx = appContext ?: return
         val cfg = config ?: return
         val n = sessions.size
-        val endpoint = if (cfg.mode == MODE_LISTEN) ":${cfg.port}" else "${cfg.host}:${cfg.port}"
+        val endpoint = if (mode == MODE_LISTEN) ":${cfg.port}" else "${cfg.host}:${cfg.port}"
         val text = when {
             n > 0 -> ctx.getString(R.string.label_connected_n, n) + " " + endpoint
-            cfg.mode == MODE_LISTEN -> ctx.getString(R.string.label_listening) + " " + endpoint
+            mode == MODE_LISTEN -> ctx.getString(R.string.label_listening) + " " + endpoint
             else -> ctx.getString(R.string.label_connecting) + " " + endpoint
         }
         statusMessage(text)
@@ -467,9 +462,8 @@ object SessionManager {
      * with the session (boot / quick settings tile). Internal audio needs a
      * fresh MediaProjection token, so it can only be started from the UI.
      */
-    private fun maybeAutoStartCapture() {
-        val ctx = appContext ?: return
-        if (config?.sendEnabled != true || CaptureService.isRunning) {
+    private fun maybeAutoStartCapture(ctx: Context, cfg: Config) {
+        if (!cfg.sendEnabled || CaptureService.isRunning) {
             return
         }
         scope?.launch {
@@ -488,6 +482,15 @@ object SessionManager {
         }
     }
 
+    /**
+     * Playback callbacks touch ExoPlayer state, which is pinned to the main
+     * looper (SimpleBasePlayer throws on any other thread), so every player
+     * facing callback is marshalled over.
+     */
+    private suspend fun onMain(block: suspend () -> Unit) {
+        withContext(Dispatchers.Main) { block() }
+    }
+
     private fun formatSupported(format: Client.AudioFormat): Boolean {
         val encOk = when (format.encoding) {
             Client.AudioFormat.Encoding.ENCODING_PCM_FLOAT,
@@ -503,9 +506,11 @@ object SessionManager {
 
     /**
      * One TCP connection. Both roles run the exact same state machine; only
-     * the initial peer UDP guess differs.
+     * the initial peer UDP guess differs. It is a plain nested class (Kotlin
+     * forbids `inner` inside an object), so every shared field is reached
+     * through the SessionManager singleton.
      */
-    private inner class PeerSession(val tcp: Socket, val role: Int) {
+    private class PeerSession(val tcp: Socket, val role: Int, val cfg: Config) {
         private val read = tcp.openReadChannel()
         private val write = tcp.openWriteChannel()
         private val writeMutex = Mutex()
@@ -532,14 +537,14 @@ object SessionManager {
         @Volatile
         var lastRx = SystemClock.elapsedRealtime()
 
-        var outSeq = 0 // guarded by sendLock
+        var outSeq = 0 // guarded by SessionManager.sendLock
 
         suspend fun run() {
             try {
                 withTimeout(PeerProtocol.HANDSHAKE_TIMEOUT_MS) {
                     // Both ends write HELLO first, then read; TCP is full
                     // duplex so this cannot deadlock.
-                    write.writeHello(role, localCaps(), PeerProtocol.DEFAULT_MTU)
+                    write.writeHello(role, SessionManager.localCaps(cfg), PeerProtocol.DEFAULT_MTU)
                     if (read.readCmd() != PeerProtocol.CMD_HELLO) {
                         throw IOException("bad hello")
                     }
@@ -549,51 +554,54 @@ object SessionManager {
                         throw IOException("protocol mismatch (version=${hello.version})")
                     }
                     peerCaps = hello.caps
-                    write.writeHelloAck(localCaps())
+                    write.writeHelloAck(SessionManager.localCaps(cfg))
                     if (read.readCmd() != PeerProtocol.CMD_HELLO_ACK) {
                         throw IOException("bad hello ack")
                     }
                     read.readHelloAck()
                 }
             } catch (e: Exception) {
-                Log.d(tag, "handshake with $remote failed: ${e.message}")
+                Log.d(SessionManager.tag, "handshake with $remote failed: ${e.message}")
                 closeTcp()
                 return
             }
 
-            Log.d(tag, "session ready with $remote (caps=0x${peerCaps.toString(16)})")
+            Log.d(SessionManager.tag, "session ready with $remote (caps=0x${peerCaps.toString(16)})")
             if (role == PeerProtocol.ROLE_DIALER) {
                 // The listener binds UDP on the same port as TCP.
                 peerUdp = remote
             }
-            sessions.add(this)
-            status()
+            SessionManager.sessions.add(this)
+            SessionManager.status(cfg.mode)
 
-            if (peerCaps and PeerProtocol.CAP_CAPTURE != 0) {
+            // Only ask for audio when the local playback device is still free,
+            // otherwise the peer would capture for a stream we have to refuse.
+            if (peerCaps and PeerProtocol.CAP_CAPTURE != 0 && SessionManager.playbackOwner == null) {
                 try {
                     requestInbound()
                 } catch (e: Exception) {
-                    Log.d(tag, "setup failed: ${e.message}")
+                    Log.d(SessionManager.tag, "setup failed: ${e.message}")
                 }
             }
 
-            val heartbeat = scope!!.launch { heartbeatLoop() }
+            val heartbeat = SessionManager.scope?.launch { heartbeatLoop() }
             try {
                 readLoop()
             } catch (e: Exception) {
-                Log.d(tag, "session $remote ended: ${e.message}")
+                Log.d(SessionManager.tag, "session $remote ended: ${e.message}")
             } finally {
-                heartbeat.cancel()
+                heartbeat?.cancel()
                 close()
             }
         }
 
         suspend fun requestInbound() {
-            recvId = nextRecvId.getAndIncrement()
+            recvId = SessionManager.nextRecvId.getAndIncrement()
+            val port = SessionManager.udp?.localPort ?: 0
             writeMutex.withLock {
-                write.writeStreamSetup(recvId, udp?.localPort ?: 0, PeerProtocol.DEFAULT_MTU, desiredFormat())
+                write.writeStreamSetup(recvId, port, PeerProtocol.DEFAULT_MTU, SessionManager.desiredFormat())
             }
-            Log.d(tag, "requested inbound stream $recvId from $remote")
+            Log.d(SessionManager.tag, "requested inbound stream $recvId from $remote")
         }
 
         suspend fun stopUplink() {
@@ -607,9 +615,6 @@ object SessionManager {
             }
             sendId = 0
             sendActive = false
-            if (uplinkOwner === this) {
-                uplinkOwner = null
-            }
         }
 
         private suspend fun readLoop() {
@@ -621,56 +626,58 @@ object SessionManager {
 
                     PeerProtocol.CMD_BYE -> {
                         val reason = read.readIntLE()
-                        Log.d(tag, "peer $remote said bye (reason=$reason)")
+                        Log.d(SessionManager.tag, "peer $remote said bye (reason=$reason)")
                         break
                     }
 
                     PeerProtocol.CMD_STREAM_SETUP -> {
                         val body = read.readStreamSetupBody()
                         read.readAudioFormat() // desired format; we always send PCM16/2/48000
-                        if (config?.sendEnabled != true || !captureActive) {
+                        if (!cfg.sendEnabled || !SessionManager.captureActive) {
                             writeMutex.withLock {
                                 write.writeStreamReject(body.recvId, PeerProtocol.REJECT_NO_CAPTURE)
                             }
                             continue
                         }
-                        val owner = uplinkOwner
-                        if (owner != null && owner !== this) {
-                            writeMutex.withLock {
-                                write.writeStreamReject(body.recvId, PeerProtocol.REJECT_BUSY)
-                            }
-                            continue
-                        }
+                        // One microphone feeds any number of receivers: the
+                        // listener side does not arbitrate the uplink, it
+                        // fans the same captured PCM out to every accepted
+                        // stream (see sendPcm).
                         sendId = body.recvId
                         peerUdp = InetSocketAddress(remote.address, body.udpPort)
                         writeMutex.withLock {
                             write.writeStreamId(PeerProtocol.CMD_STREAM_ACCEPT, body.recvId)
-                            write.writeStreamStart(sendId, uplinkFormat())
                         }
                         sendActive = true
-                        uplinkOwner = this
-                        Log.d(tag, "outbound stream $sendId to $peerUdp")
+                        // Announce the format we really produce; the Android
+                        // capture is always PCM16 / 48 kHz / stereo.
+                        writeMutex.withLock {
+                            write.writeStreamStart(sendId, SessionManager.desiredFormat())
+                        }
+                        Log.d(SessionManager.tag, "outbound stream $sendId to $peerUdp")
                     }
 
                     PeerProtocol.CMD_STREAM_ACCEPT -> {
                         val id = read.readIntLE()
-                        Log.d(tag, "peer $remote accepted our inbound request $id")
+                        Log.d(SessionManager.tag, "peer $remote accepted our inbound request $id")
                     }
 
                     PeerProtocol.CMD_STREAM_REJECT -> {
                         val body = read.readStreamReject()
-                        Log.d(tag, "peer $remote rejected stream ${body.streamId} (reason=${body.reason})")
+                        Log.d(SessionManager.tag, "peer $remote rejected stream ${body.streamId} (reason=${body.reason})")
                         if (body.streamId == recvId) {
                             recvId = 0
                         }
-                        appContext?.let { statusMessage(rejectText(it, body.reason)) }
+                        SessionManager.appContext?.let {
+                            SessionManager.statusMessage(SessionManager.rejectText(it, body.reason))
+                        }
                     }
 
                     PeerProtocol.CMD_STREAM_START -> {
                         val id = read.readIntLE()
                         val format = read.readAudioFormat()
                             ?: throw IOException("invalid stream format")
-                        if (id != recvId || !formatSupported(format)) {
+                        if (id != recvId || !SessionManager.formatSupported(format)) {
                             val reason = if (id != recvId) {
                                 PeerProtocol.REJECT_UNSPECIFIED
                             } else {
@@ -682,7 +689,7 @@ object SessionManager {
                             }
                             continue
                         }
-                        val owner = playbackOwner
+                        val owner = SessionManager.playbackOwner
                         if (owner != null && owner !== this) {
                             writeMutex.withLock {
                                 write.writeStreamReject(id, PeerProtocol.REJECT_BUSY)
@@ -691,26 +698,29 @@ object SessionManager {
                             continue
                         }
                         try {
-                            callback?.onPlaybackFormat(format)
+                            SessionManager.onMain { SessionManager.callback?.onPlaybackFormat(format) }
                         } catch (e: Exception) {
-                            Log.d(tag, "start playback failed: ${e.message}")
+                            Log.d(SessionManager.tag, "start playback failed: ${e.message}")
                             writeMutex.withLock {
                                 write.writeStreamReject(id, PeerProtocol.REJECT_INTERNAL)
                                 write.writeStreamId(PeerProtocol.CMD_STREAM_STOP, id)
                             }
                             continue
                         }
-                        playbackOwner = this
+                        SessionManager.playbackOwner = this
                         recvActive = true
-                        Log.d(tag, "inbound stream $id started: ${format.sampleRate} Hz, ${format.channels} ch")
-                        callback?.onPlaybackStarted()
+                        Log.d(
+                            SessionManager.tag,
+                            "inbound stream $id started: ${format.sampleRate} Hz, ${format.channels} ch"
+                        )
+                        SessionManager.onMain { SessionManager.callback?.onPlaybackStarted() }
                     }
 
                     PeerProtocol.CMD_STREAM_STOP -> {
                         val id = read.readIntLE()
                         if (id == recvId && recvActive) {
                             releasePlayback()
-                            Log.d(tag, "inbound stream $id stopped by peer")
+                            Log.d(SessionManager.tag, "inbound stream $id stopped by peer")
                         }
                     }
 
@@ -724,7 +734,7 @@ object SessionManager {
             while (true) {
                 delay(PeerProtocol.HEARTBEAT_INTERVAL_MS)
                 if (SystemClock.elapsedRealtime() - lastRx > PeerProtocol.HEARTBEAT_TIMEOUT_MS) {
-                    Log.d(tag, "heartbeat timeout $remote")
+                    Log.d(SessionManager.tag, "heartbeat timeout $remote")
                     closeTcp()
                     break
                 }
@@ -737,13 +747,13 @@ object SessionManager {
         }
 
         private fun sendPing() {
-            val socket = udp ?: return
+            val socket = SessionManager.udp ?: return
             val addr = peerUdp ?: return
             val id = if (sendId != 0) sendId else recvId
             if (id == 0) {
                 return
             }
-            synchronized(sendLock) {
+            synchronized(SessionManager.sendLock) {
                 val buffer = ByteBuffer.allocate(PeerProtocol.UDP_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
                 buffer.putInt(id)
                 buffer.putInt(PeerProtocol.PING_SEQ)
@@ -757,9 +767,9 @@ object SessionManager {
 
         private suspend fun releasePlayback() {
             recvActive = false
-            if (playbackOwner === this) {
-                playbackOwner = null
-                callback?.onPlaybackStopped()
+            if (SessionManager.playbackOwner === this) {
+                SessionManager.playbackOwner = null
+                SessionManager.onMain { SessionManager.callback?.onPlaybackStopped() }
             }
         }
 
@@ -771,40 +781,25 @@ object SessionManager {
         }
 
         private fun close() {
-            if (!sessions.remove(this)) {
+            if (!SessionManager.sessions.remove(this)) {
                 return
             }
-            Log.d(tag, "close $remote")
-            val wasPlaybackOwner = playbackOwner === this
+            Log.d(SessionManager.tag, "close $remote")
+            val wasPlaybackOwner = SessionManager.playbackOwner === this
             recvActive = false
             if (wasPlaybackOwner) {
-                playbackOwner = null
-                scope?.launch {
+                SessionManager.playbackOwner = null
+                SessionManager.scope?.launch(Dispatchers.Main) {
                     try {
-                        callback?.onPlaybackStopped()
+                        SessionManager.callback?.onPlaybackStopped()
                     } catch (_: Exception) {
                     }
                 }
             }
-            if (uplinkOwner === this) {
-                uplinkOwner = null
-            }
             sendId = 0
             sendActive = false
             closeTcp()
-            status()
-            // Playback is free again: ask another connected peer for audio.
-            if (wasPlaybackOwner && playbackOwner == null) {
-                val next = sessions.firstOrNull { it.peerCaps and PeerProtocol.CAP_CAPTURE != 0 }
-                if (next != null) {
-                    scope?.launch {
-                        try {
-                            next.requestInbound()
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            }
+            SessionManager.status(cfg.mode)
         }
     }
 }
