@@ -29,11 +29,11 @@ if errorlevel 1 goto :fail
 cmake --build "%BUILD%" -j 8
 if errorlevel 1 goto :fail
 
-if not exist "%ROOT%\dist\bin" mkdir "%ROOT%\dist\bin"
-copy /y "%ROOT%\server-core\out\build\win-ucrt\as-cmd.exe" "%ROOT%\dist\bin\as-cmd.exe" >nul
+if not exist "%ROOT%\compiled" mkdir "%ROOT%\compiled"
+copy /y "%ROOT%\server-core\out\build\win-ucrt\as-cmd.exe" "%ROOT%\compiled\as-cmd.exe" >nul
 if errorlevel 1 goto :fail
 echo.
-echo Build OK: %ROOT%\dist\bin\as-cmd.exe
+echo Build OK: %ROOT%\compiled\as-cmd.exe
 exit /b 0
 
 :fail
