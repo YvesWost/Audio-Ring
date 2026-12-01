@@ -82,8 +82,12 @@ struct stream_setup_body {
     uint16_t udp_port; // UDP port this end listens on
     uint16_t reserved;
     uint32_t mtu;      // path MTU of this end (informational)
+    // IPv4 this end can be reached at, host order, 0 when unknown. Needed when
+    // the TCP peer address is a local proxy (loopback); the audio sender must
+    // know where to push UDP.
+    uint32_t client_ip;
 };
-static_assert(sizeof(stream_setup_body) == 12);
+static_assert(sizeof(stream_setup_body) == 16);
 
 struct stream_id_body {
     int32_t stream_id;

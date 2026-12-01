@@ -54,6 +54,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -661,7 +662,21 @@ object SessionManager {
                         // fans the same captured PCM out to every accepted
                         // stream (see sendPcm).
                         sendId = body.recvId
-                        peerUdp = InetSocketAddress(remote.address, body.udpPort)
+                        // A tunnel that terminates the TCP connection on a
+                        // local proxy makes the peer address loopback; then
+                        // push audio to the address the peer advertised.
+                        val peerAddress = if (remote.address.isLoopbackAddress && body.clientIp != 0) {
+                            val raw = byteArrayOf(
+                                (body.clientIp ushr 24).toByte(),
+                                (body.clientIp ushr 16).toByte(),
+                                (body.clientIp ushr 8).toByte(),
+                                body.clientIp.toByte()
+                            )
+                            InetAddress.getByAddress(raw)
+                        } else {
+                            remote.address
+                        }
+                        peerUdp = InetSocketAddress(peerAddress, body.udpPort)
                         writeMutex.withLock {
                             write.writeStreamId(PeerProtocol.CMD_STREAM_ACCEPT, body.recvId)
                         }

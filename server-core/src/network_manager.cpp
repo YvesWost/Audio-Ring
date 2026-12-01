@@ -453,7 +453,12 @@ asio::awaitable<void> network_manager::session_loop(std::shared_ptr<tcp_socket> 
         uint32_t size = (uint32_t)holder->size();
 
         cmd_t cmd = cmd_t::cmd_stream_setup;
-        stream_setup_body body { session->recv_id, _local_udp_port, 0, (uint32_t)_config.mtu };
+        asio::ip::tcp::endpoint local = peer->local_endpoint();
+        uint32_t client_ip = 0;
+        if (local.address().is_v4()) {
+            client_ip = local.address().to_v4().to_uint();
+        }
+        stream_setup_body body { session->recv_id, _local_udp_port, 0, (uint32_t)_config.mtu, client_ip };
         auto [ec, n] = co_await asio::async_write(*peer, std::array<asio::const_buffer, 4> {
             asio::buffer(&cmd, sizeof(cmd)),
             asio::buffer(&body, sizeof(body)),
@@ -514,8 +519,15 @@ asio::awaitable<void> network_manager::read_loop(std::shared_ptr<peer_session> s
             }
 
             // The peer receives on its TCP source IP at the UDP port it told us.
+            // Some tunnels (Tailscale userspace on Android) terminate the TCP
+            // connection on a local proxy, so the source IP is loopback: in that
+            // case trust the address the peer advertised in the setup body.
+            asio::ip::address peer_addr = peer->remote_endpoint().address();
+            if (peer_addr.is_loopback() && body.client_ip != 0) {
+                peer_addr = asio::ip::make_address_v4(body.client_ip);
+            }
             session->send_id = body.recv_id;
-            session->peer_udp = ip::udp::endpoint(peer->remote_endpoint().address(), body.udp_port);
+            session->peer_udp = ip::udp::endpoint(peer_addr, body.udp_port);
             session->has_peer_udp = true;
 
             cmd_t ac = cmd_t::cmd_stream_accept;

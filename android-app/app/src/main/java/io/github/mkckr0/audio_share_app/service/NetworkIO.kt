@@ -98,7 +98,7 @@ suspend fun ByteReadChannel.readHelloAck(): HelloAckBody {
     return HelloAckBody(b.short.toInt() and 0xFFFF, b.int)
 }
 
-// stream_setup_body { i32 recv_id, u16 udp_port, u16 reserved, u32 mtu } = 12 B
+// stream_setup_body { i32 recv_id, u16 udp_port, u16 reserved, u32 mtu, u32 client_ip } = 16 B
 // followed by u32 size + AudioFormat proto (desired format).
 suspend fun ByteWriteChannel.writeStreamSetup(recvId: Int, udpPort: Int, mtu: Int, format: AudioFormat) {
     val blob = format.toByteArray()
@@ -108,14 +108,16 @@ suspend fun ByteWriteChannel.writeStreamSetup(recvId: Int, udpPort: Int, mtu: In
         writeShortLe(udpPort.toShort())
         writeShortLe(0)
         writeIntLe(mtu)
+        // client_ip stays 0: the Android dialer advertises no address hint.
+        writeIntLe(0)
         writeIntLe(blob.size)
         write(blob)
     }
 }
 
 suspend fun ByteReadChannel.readStreamSetupBody(): StreamSetupBody {
-    val b = readByteBuffer(12)
-    return StreamSetupBody(b.int, b.short.toInt() and 0xFFFF, b.int)
+    val b = readByteBuffer(16)
+    return StreamSetupBody(b.int, b.short.toInt() and 0xFFFF, b.int, b.int)
 }
 
 // stream_id_body { i32 stream_id } = 4 B

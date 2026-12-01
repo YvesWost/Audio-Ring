@@ -72,5 +72,5 @@ object PeerProtocol {
 
 data class HelloBody(val magic: Int, val version: Int, val role: Int, val caps: Int, val mtu: Int)
 data class HelloAckBody(val version: Int, val caps: Int)
-data class StreamSetupBody(val recvId: Int, val udpPort: Int, val mtu: Int)
+data class StreamSetupBody(val recvId: Int, val udpPort: Int, val mtu: Int, val clientIp: Int)
 data class StreamRejectBody(val streamId: Int, val reason: Int)
