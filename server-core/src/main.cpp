@@ -17,7 +17,18 @@ std::pair<string, uint16_t> parse_endpoint(const string& s, bool host_required)
     string host = s.substr(0, pos);
     uint16_t port = 65530;
     if (pos != string::npos) {
-        port = (uint16_t)std::stoi(s.substr(pos + 1));
+        // Parse as int first: casting straight to uint16_t silently turned
+        // 65540 into 4, so an out-of-range port must be rejected instead.
+        int parsed = 0;
+        try {
+            parsed = std::stoi(s.substr(pos + 1));
+        } catch (const std::exception&) {
+            throw std::invalid_argument("invalid port in \"" + s + "\"");
+        }
+        if (parsed < 1 || parsed > 65535) {
+            throw std::invalid_argument("port out of range in \"" + s + "\" (1-65535)");
+        }
+        port = static_cast<uint16_t>(parsed);
     }
     if (host.empty()) {
         if (host_required) {
