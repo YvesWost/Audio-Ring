@@ -398,10 +398,15 @@ object SessionManager {
         val ctx = appContext ?: return
         val cfg = config ?: return
         val n = sessions.size
-        val endpoint = if (mode == MODE_LISTEN) ":${cfg.port}" else "${cfg.host}:${cfg.port}"
+        // The listener has no peer address to show, only the local port it opened.
+        val endpoint = if (mode == MODE_LISTEN) {
+            ctx.getString(R.string.label_port) + " " + cfg.port
+        } else {
+            "${cfg.host}:${cfg.port}"
+        }
         val text = when {
-            n > 0 -> ctx.getString(R.string.label_connected_n, n) + " " + endpoint
-            mode == MODE_LISTEN -> ctx.getString(R.string.label_listening) + " " + endpoint
+            n > 0 -> ctx.getString(R.string.label_connected_n, n) + " · " + endpoint
+            mode == MODE_LISTEN -> ctx.getString(R.string.label_listening) + " · " + endpoint
             else -> ctx.getString(R.string.label_connecting) + " " + endpoint
         }
         statusMessage(text)
