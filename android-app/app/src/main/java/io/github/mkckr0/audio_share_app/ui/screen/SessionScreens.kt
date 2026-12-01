@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -330,12 +331,12 @@ private fun SessionLayout(
 
         accessory?.invoke()
 
-        OutlinedCard(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        OutlinedCard(modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 240.dp)) {
             SelectionContainer {
                 Text(
                     text = AudioPlayer.message.ifEmpty { context.getString(R.string.label_idle) },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .padding(16.dp)
                         .verticalScroll(rememberScrollState())
                 )
