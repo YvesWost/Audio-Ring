@@ -650,6 +650,11 @@ object SessionManager {
 
                     PeerProtocol.CMD_STREAM_SETUP -> {
                         val body = read.readStreamSetupBody()
+                        AppLog.d(
+                            tag,
+                            "setup id=${body.recvId} port=${body.udpPort} mtu=${body.mtu} " +
+                                "ip=${body.clientIp} remote=$remote"
+                        )
                         read.readAudioFormat() // desired format; we always send PCM16/2/48000
                         if (!cfg.sendEnabled || !SessionManager.captureActive) {
                             writeMutex.withLock {
