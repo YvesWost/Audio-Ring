@@ -106,7 +106,14 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     ?: SessionManager.MODE_CONNECT
                 val host = networkConfig[stringPreferencesKey(NetworkConfigKeys.HOST)]
                     ?: context.getString(R.string.default_host)
-                val port = networkConfig[intPreferencesKey(NetworkConfigKeys.PORT)]
+                // Each role keeps its own port preference: the connect tab
+                // stores the peer port, the listen tab the local one.
+                val portKey = if (mode == SessionManager.MODE_LISTEN) {
+                    NetworkConfigKeys.LISTEN_PORT
+                } else {
+                    NetworkConfigKeys.PORT
+                }
+                val port = networkConfig[intPreferencesKey(portKey)]
                     ?: context.getInteger(R.integer.default_port)
                 val sendSource = context.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
                     ?: SendSource.OFF

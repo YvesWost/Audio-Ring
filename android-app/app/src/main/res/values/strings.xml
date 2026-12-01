@@ -4,6 +4,13 @@
     <string name="label_home">Home</string>
     <string name="label_audio">Audio</string>
     <string name="label_settings">Settings</string>
+    <string name="label_tab_connect">Connect</string>
+    <string name="label_tab_listen">Listen</string>
+    <string name="label_tab_receive">Receive</string>
+    <string name="label_connect_hint">Dial the peer listen port; both directions stream at once</string>
+    <string name="label_listen_hint">Open a local port and accept peers; several receivers can attach</string>
+    <string name="label_receive_hint">Receive only: live session status and playback tuning</string>
+    <string name="label_session_running">Session running</string>
     <!-- Home Screen -->
     <string name="label_host">Host</string>
     <string name="label_port">Port</string>
