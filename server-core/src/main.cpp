@@ -50,27 +50,37 @@ void print_run_banner(bool listening, const string& host, uint16_t port, const n
 
     if (listening) {
         spdlog::info("bind      {}:{}", host, port);
-        std::string reachable;
+        std::vector<std::string> reachable;
         for (auto&& address : network_manager::get_address_list()) {
-            if (!reachable.empty()) {
-                reachable += ", ";
+            if (address.rfind("127.", 0) == 0 || address.rfind("169.254.", 0) == 0) {
+                continue; // not reachable from another machine
             }
-            reachable += fmt::format("{}:{}", address, port);
+            reachable.push_back(fmt::format("{}:{}", address, port));
         }
         if (reachable.empty()) {
             spdlog::info("peers     no local address detected, check the adapter");
         } else {
-            spdlog::info("peers     dial in from: {}", reachable);
+            std::string list = reachable[0];
+            for (size_t i = 1; i < reachable.size() && i < 3; ++i) {
+                list += ", " + reachable[i];
+            }
+            if (reachable.size() > 3) {
+                list += fmt::format(" (+{} more)", reachable.size() - 3);
+            }
+            spdlog::info("peers     dial in from: {}", list);
         }
     } else {
         spdlog::info("dial      {}:{}", host, port);
     }
 
     if (config.send_enabled) {
-        auto rate = config.capture.sample_rate ? std::to_string(config.capture.sample_rate) : "auto";
-        auto channels = config.capture.channels ? std::to_string(config.capture.channels) : "auto";
-        spdlog::info("send      {} | {} Hz {} ch | mtu {} = {} B/packet", source_name(config.capture.source), rate, channels,
-                     config.mtu, config.mtu - 20 - 8);
+        std::string format = "default format";
+        if (config.capture.sample_rate || config.capture.channels) {
+            format = fmt::format("{} Hz {} ch", config.capture.sample_rate ? std::to_string(config.capture.sample_rate) : "auto",
+                                 config.capture.channels ? std::to_string(config.capture.channels) : "auto");
+        }
+        spdlog::info("send      {} | {} | mtu {} = {} B/packet", source_name(config.capture.source), format, config.mtu,
+                     config.mtu - 20 - 8);
     } else {
         spdlog::info("send      disabled (--no-send), receive only");
     }
