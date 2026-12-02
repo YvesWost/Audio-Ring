@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,7 +48,10 @@ import kotlinx.serialization.Serializable
 
 sealed class Route {
     @Serializable
-    data object Connect : Route()
+    data object Listen : Route()
+
+    @Serializable
+    data object Receive : Route()
 
     @Serializable
     data object Settings : Route()
@@ -59,7 +63,8 @@ data class TopLevelRoute(val label: String, val icon: ImageVector, val route: Ro
 fun MainScreen() {
     val context = LocalContext.current
     val topLevelRoutes = listOf(
-        TopLevelRoute(context.getString(R.string.label_tab_connect), Icons.Default.Link, Route.Connect),
+        TopLevelRoute(context.getString(R.string.label_tab_listen), Icons.Default.WifiTethering, Route.Listen),
+        TopLevelRoute(context.getString(R.string.label_tab_receive), Icons.Default.Link, Route.Receive),
         TopLevelRoute(context.getString(R.string.label_settings), Icons.Default.Settings, Route.Settings),
     )
 
@@ -91,12 +96,13 @@ fun MainScreen() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Route.Connect,
+            startDestination = Route.Receive,
             modifier = Modifier.padding(innerPadding),
             enterTransition = { fadeIn(animationSpec = tween(100)) },
             exitTransition = { fadeOut(animationSpec = tween(100)) },
         ) {
-            composable<Route.Connect> { SessionScreen() }
+            composable<Route.Listen> { ListenScreen() }
+            composable<Route.Receive> { ReceiveScreen() }
             composable<Route.Settings> { SettingsScreen() }
         }
     }

@@ -31,6 +31,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.os.bundleOf
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -38,9 +40,14 @@ import io.github.mkckr0.audio_share_app.R
 import io.github.mkckr0.audio_share_app.model.AppSettingsKeys
 import io.github.mkckr0.audio_share_app.model.Asset
 import io.github.mkckr0.audio_share_app.model.Channel
+import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
+import io.github.mkckr0.audio_share_app.model.SendSource
 import io.github.mkckr0.audio_share_app.model.appSettingsDataStore
 import io.github.mkckr0.audio_share_app.model.getBoolean
+import io.github.mkckr0.audio_share_app.model.getInteger
+import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.service.PlaybackService
+import io.github.mkckr0.audio_share_app.service.SessionManager
 import io.github.mkckr0.audio_share_app.ui.screen.MainScreen
 import io.github.mkckr0.audio_share_app.ui.theme.AppTheme
 import kotlinx.coroutines.MainScope
@@ -88,14 +95,31 @@ class MainActivity : ComponentActivity() {
             .setConnectionHints(bundleOf("src" to "MainActivity"))
             .buildAsync()
 
-        // auto start playback
+        // auto start: restore whichever legs were left on
         MainScope().launch {
             val appSettings = appSettingsDataStore.data.first()
             val autoStart = appSettings[booleanPreferencesKey(AppSettingsKeys.START_PLAYBACK_WHEN_APP_START)] ?: getBoolean(
                 R.bool.default_start_playback_when_app_start)
 
             if (autoStart) {
-                awaitMediaController().play()
+                val net = networkConfigDataStore.data.first()
+                if (net[booleanPreferencesKey(NetworkConfigKeys.LISTEN_ENABLED)] == true) {
+                    val port = net[intPreferencesKey(NetworkConfigKeys.LISTEN_PORT)]
+                        ?: getInteger(R.integer.default_port)
+                    val sendSource = appSettings[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)] ?: SendSource.OFF
+                    SessionManager.startListen(
+                        this@MainActivity,
+                        SessionManager.Config(
+                            mode = SessionManager.MODE_LISTEN,
+                            host = "",
+                            port = port,
+                            sendEnabled = sendSource != SendSource.OFF,
+                        ),
+                    )
+                }
+                if (net[booleanPreferencesKey(NetworkConfigKeys.CONNECT_ENABLED)] == true) {
+                    awaitMediaController().play()
+                }
             }
         }
     }

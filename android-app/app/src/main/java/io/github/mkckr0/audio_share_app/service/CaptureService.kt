@@ -20,7 +20,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -33,20 +32,20 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import androidx.core.os.bundleOf
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
+import androidx.datastore.preferences.core.intPreferencesKey
 import io.github.mkckr0.audio_share_app.R
+import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
+import io.github.mkckr0.audio_share_app.model.getInteger
+import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.ui.MainActivity
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * Foreground service that captures the microphone or internal audio and
- * feeds it into the shared peer session (SessionManager). The session itself
- * is owned by PlaybackService; if it is not running yet we start it through
- * the media controller so sending works even without the UI.
+ * feeds it into the listen leg of SessionManager. If the listen leg is not
+ * running yet we start it directly so sending works even without the UI.
  */
 class CaptureService : Service() {
 
@@ -208,21 +207,26 @@ class CaptureService : Service() {
             isRunning = true
             SessionManager.setCaptureActive(true)
 
-            // Make sure the peer session exists; PlaybackService owns it.
-            if (!SessionManager.isRunning) {
+            // Make sure the listen leg exists; capture only feeds the listen
+            // leg, so start it directly instead of going through the media
+            // session (which drives the receive leg).
+            if (!SessionManager.listenRunning) {
                 scope.launch {
                     try {
-                        val sessionToken = SessionToken(
+                        val prefs = networkConfigDataStore.data.first()
+                        val port = prefs[intPreferencesKey(NetworkConfigKeys.LISTEN_PORT)]
+                            ?: getInteger(R.integer.default_port)
+                        SessionManager.startListen(
                             this@CaptureService,
-                            ComponentName(this@CaptureService, PlaybackService::class.java)
+                            SessionManager.Config(
+                                mode = SessionManager.MODE_LISTEN,
+                                host = "",
+                                port = port,
+                                sendEnabled = true,
+                            ),
                         )
-                        val controller = MediaController.Builder(this@CaptureService, sessionToken)
-                            .setConnectionHints(bundleOf("src" to "CaptureService"))
-                            .buildAsync().await()
-                        controller.play()
-                        controller.release()
                     } catch (e: Exception) {
-                        log("start session failed: ${e.message}")
+                        log("start listen failed: ${e.message}")
                     }
                 }
             }
