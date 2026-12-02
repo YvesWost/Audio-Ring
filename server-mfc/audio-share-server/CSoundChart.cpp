@@ -126,14 +126,14 @@ void CSoundChart::DrawChart(CDC* pDC, const CRect& rect)
     float lo = 0.0f, hi = -100.0f;
     float pitch_lo = 1e9f, pitch_hi = 0.0f;
     for (auto& p : points) {
-        lo = std::min(lo, p.db);
-        hi = std::max(hi, p.db);
+        lo = (std::min)(lo, p.db);
+        hi = (std::max)(hi, p.db);
         if (p.pitch > 0.0f) {
-            pitch_lo = std::min(pitch_lo, p.pitch);
-            pitch_hi = std::max(pitch_hi, p.pitch);
+            pitch_lo = (std::min)(pitch_lo, p.pitch);
+            pitch_hi = (std::max)(pitch_hi, p.pitch);
         }
     }
-    lo = std::min(lo, hi - 12.0f); // keep at least 12 dB of span
+    lo = (std::min)(lo, hi - 12.0f); // keep at least 12 dB of span
     lo -= 2.0f;
     hi += 2.0f;
     const float db_span = hi - lo;
@@ -144,7 +144,7 @@ void CSoundChart::DrawChart(CDC* pDC, const CRect& rect)
         pitch_lo -= 30.0f;
         pitch_hi += 30.0f;
     }
-    const float pitch_span = std::max(1.0f, pitch_hi - pitch_lo);
+    const float pitch_span = (std::max)(1.0f, pitch_hi - pitch_lo);
 
     auto y_of = [&](float db) {
         float t = (db - lo) / db_span;

@@ -90,7 +90,7 @@ BOOL CAppSettingsTabPanel::OnInitDialog()
     // flag so an upgrade from an older install cannot re-arm the timer,
     // and grey out the checkbox; the manual button still works.
     m_bAutoUpdate = FALSE;
-    theApp.WriteProfileIntW(m_lpszSection, L"AutoUpdate", 0);
+    theApp.WriteProfileInt(m_lpszSection, L"AutoUpdate", 0);
     GetDlgItem(IDC_CHECK_AUTO_UPDATE)->EnableWindow(FALSE);
 
     // language list
