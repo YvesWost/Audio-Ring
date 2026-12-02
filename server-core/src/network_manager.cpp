@@ -817,13 +817,25 @@ asio::awaitable<void> network_manager::udp_recv_loop()
 {
     std::array<uint8_t, 65536> buffer {};
     bool first_audio_logged = false;
+    int recv_errors = 0;
     while (true) {
         ip::udp::endpoint from;
         auto [ec, size] = co_await _udp_socket->async_receive_from(asio::buffer(buffer), from);
         if (ec) {
-            spdlog::info("{} {}", __func__, ec);
-            co_return;
+            if (ec == asio::error::operation_aborted) {
+                co_return; // socket closed by stop()
+            }
+            // A peer that just went away can bounce ICMP port unreachable back
+            // into this receive call (Windows reports it as ECONNREFUSED, or a
+            // reset it inherits from the last send). One dead target in dual
+            // mode must not kill the shared socket, but a stale endpoint can
+            // repeat this many times per second, so only spot-log it.
+            if (++recv_errors == 1 || recv_errors % 60 == 0) {
+                spdlog::warn("{} {} ({} so far)", __func__, ec.message(), recv_errors);
+            }
+            continue;
         }
+        recv_errors = 0;
         if (size < sizeof(udp_header)) {
             continue; // no legacy 4 byte bind packet exists in v2
         }
