@@ -43,6 +43,23 @@ android {
     }
 
     signingConfigs {
+        // Debug signing uses the identity described by android-app/keystore/debug-signing.properties,
+        // which is gitignored and points at a keystore kept outside the repository.
+        // Without it the build falls back to the stock Android debug key.
+        getByName("debug") {
+            val projectDebugSigning = rootProject.file("android-app/keystore/debug-signing.properties")
+            val debugSigning = Properties().apply {
+                if (projectDebugSigning.exists()) projectDebugSigning.inputStream().use { load(it) }
+            }
+            val debugStore = debugSigning.getProperty("storeFile")?.let { rootProject.file(it) }
+            if (debugStore != null && debugStore.exists()) {
+                storeFile = debugStore
+                storePassword = debugSigning.getProperty("storePassword")
+                keyAlias = debugSigning.getProperty("keyAlias")
+                keyPassword = debugSigning.getProperty("keyPassword")
+                enableV3Signing = true
+            }
+        }
         create("release") {
             val keystoreProperties = Properties().apply {
                 load(rootProject.file("keystore.properties").inputStream())

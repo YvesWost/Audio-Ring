@@ -51,7 +51,7 @@
     <string name="label_issues">Issues</string>
     <string name="label_report_a_bug">Report a bug or request a new feature</string>
     <string name="label_version">Version</string>
-    <string name="label_inherited_project">Inherited project (upstream)</string>
+    <string name="label_inherited_project">Inherited project</string>
     <!-- Update Worker -->
     <string name="label_no_update">No update</string>
     <string name="label_has_an_update_1">Has an update, but no APK</string>

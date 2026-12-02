@@ -26,3 +26,9 @@ _*.err
 # central build output
 compiled/
 
+# release signing credentials (never commit)
+keystore.properties
+
+# local debug signing identity (kept outside the repository)
+android-app/keystore/
+
