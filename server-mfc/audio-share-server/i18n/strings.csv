@@ -43,7 +43,7 @@ comment,English (United States),"Chinese (Simplified, China)"
 ,Start,启动
 ,Select at least one role: Listen or Connect,请至少勾选一种角色：监听或连接
 ,Virtual microphone (audio cable),虚拟麦克风（虚拟声卡）
-,No virtual audio cable found. Install one (e.g. VB-CABLE from vb-audio.com/cable), then received audio appears as a microphone input in other apps.,未检测到虚拟声卡。请先安装（如 vb-audio.com/cable 的 VB-CABLE），安装后接收到的声音会以麦克风输入的形式出现在其他软件中。
+,"No virtual audio cable found. Install one (e.g. VB-CABLE from vb-audio.com/cable), then received audio appears as a microphone input in other apps.",未检测到虚拟声卡。请先安装（如 vb-audio.com/cable 的 VB-CABLE），安装后接收到的声音会以麦克风输入的形式出现在其他软件中。
 #,#,#
 ,Exit,退出
 ,Hide,隐藏
