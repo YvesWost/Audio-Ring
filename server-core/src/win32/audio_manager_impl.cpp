@@ -22,6 +22,7 @@
 
 #include <spdlog/spdlog.h>
 #include <wil/com.h>
+#include <cctype>
 #include <iostream>
 #include <vector>
 #include <cstdlib>
@@ -381,6 +382,75 @@ std::string audio_manager::get_default_endpoint()
     exit_on_failed(hr, "GetId", __func__);
 
     return wchars_to_mbs((LPWSTR)pwszID.get());
+}
+
+// A virtual audio cable pairs a render input with a recording output: PCM
+// rendered into "CABLE Input" reappears on "CABLE Output", which other apps
+// list next to their microphones. Windows has no user-mode API to create such
+// a device, so we detect an installed cable driver instead of shipping one.
+std::string audio_manager::find_virtual_mic_endpoint()
+{
+    auto is_virtual_cable = [](std::string name) {
+        for (auto& c : name) {
+            c = (char)tolower((unsigned char)c);
+        }
+        // VB-CABLE / Hi-Fi Cable: "CABLE Input (VB-Audio ...)".
+        if (name.find("cable input") != std::string::npos) {
+            return true;
+        }
+        // VoiceMeeter: "VoiceMeeter Input" / "VoiceMeeter Aux Input".
+        if (name.find("voicemeeter") != std::string::npos && name.find("input") != std::string::npos) {
+            return true;
+        }
+        // VAC: "Line 1 (Virtual Audio Cable)".
+        if (name.find("virtual audio cable") != std::string::npos) {
+            return true;
+        }
+        return false;
+    };
+
+    try {
+        auto pEnumerator = wil::CoCreateInstance<MMDeviceEnumerator, IMMDeviceEnumerator>();
+
+        wil::com_ptr<IMMDeviceCollection> pCollection;
+        HRESULT hr = pEnumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &pCollection);
+        if (FAILED(hr)) {
+            return {};
+        }
+
+        UINT count {};
+        hr = pCollection->GetCount(&count);
+        if (FAILED(hr)) {
+            return {};
+        }
+
+        for (UINT i = 0; i < count; ++i) {
+            wil::com_ptr<IMMDevice> pEndpoint;
+            if (FAILED(pCollection->Item(i, &pEndpoint))) {
+                continue;
+            }
+
+            wil::com_ptr<IPropertyStore> pProps;
+            if (FAILED(pEndpoint->OpenPropertyStore(STGM_READ, &pProps))) {
+                continue;
+            }
+            auto name = get_device_name(pProps.get());
+            if (!is_virtual_cable(name)) {
+                continue;
+            }
+
+            wil::unique_cotaskmem_ptr<WCHAR> pwszID;
+            if (FAILED(pEndpoint->GetId(wil::out_param(pwszID)))) {
+                continue;
+            }
+            auto id = wchars_to_mbs((LPWSTR)pwszID.get());
+            spdlog::info("virtual audio cable detected: {} ({})", name, id);
+            return id;
+        }
+    } catch (const std::exception& e) {
+        spdlog::warn("virtual cable scan failed: {}", e.what());
+    }
+    return {};
 }
 
 static void set_format(std::shared_ptr<AudioFormat>& _format, PWAVEFORMATEX pFormat)
