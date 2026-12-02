@@ -1,102 +1,120 @@
 # Audio Ring
 <p align="center">
-    <img src="metadata/en-US/images/icon.png" width="20%" alt="metadata/en-US/images/icon.png">
+    <img src="metadata/en-US/images/icon.png" width="20%" alt="Audio Ring icon">
 </p>
 
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/YvesWost/Audio-Ring?logo=github)](https://github.com/YvesWost/Audio-Ring/releases/latest)
-[![GitHub license](https://img.shields.io/github/license/YvesWost/Audio-Ring)](https://img.shields.io/github/license/YvesWost/Audio-Ring)
-[![GitHub Release Date](https://img.shields.io/github/release-date/YvesWost/Audio-Ring)](https://img.shields.io/github/release-date/YvesWost/Audio-Ring)
-[![GitHub last commit](https://img.shields.io/github/last-commit/YvesWost/Audio-Ring)](https://img.shields.io/github/last-commit/YvesWost/Audio-Ring)
-[![GitHub contributors](https://img.shields.io/github/contributors/YvesWost/Audio-Ring)](https://img.shields.io/github/contributors/YvesWost/Audio-Ring)
-[![GitHub commit activity](https://img.shields.io/github/commit-activity/y/YvesWost/Audio-Ring)](https://img.shields.io/github/commit-activity/y/YvesWost/Audio-Ring)
-[![GitHub Repo stars](https://img.shields.io/github/stars/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/stars/YvesWost/Audio-Ring)
-[![GitHub forks](https://img.shields.io/github/forks/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/forks/YvesWost/Audio-Ring)
-[![GitHub watchers](https://img.shields.io/github/watchers/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/watchers/YvesWost/Audio-Ring)
-[![GitHub language count](https://img.shields.io/github/languages/count/YvesWost/Audio-Ring)](https://img.shields.io/github/languages/count/YvesWost/Audio-Ring)
-[![GitHub top language](https://img.shields.io/github/languages/top/YvesWost/Audio-Ring)](https://img.shields.io/github/languages/top/YvesWost/Audio-Ring)
-[![GitHub repo size](https://img.shields.io/github/repo-size/YvesWost/Audio-Ring)](https://img.shields.io/github/repo-size/YvesWost/Audio-Ring)
-[![GitHub all releases](https://img.shields.io/github/downloads/YvesWost/Audio-Ring/total?logo=github)](https://img.shields.io/github/downloads/YvesWost/Audio-Ring/total)
+[![GitHub license](https://img.shields.io/github/license/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring)
+[![GitHub Release Date](https://img.shields.io/github/release-date/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/releases)
+[![GitHub last commit](https://img.shields.io/github/last-commit/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/commits)
+[![GitHub all releases](https://img.shields.io/github/downloads/YvesWost/Audio-Ring/total?logo=github)](https://github.com/YvesWost/Audio-Ring/releases)
 [![GitHub issues](https://img.shields.io/github/issues/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/issues)
-[![GitHub closed issues](https://img.shields.io/github/issues-closed/YvesWost/Audio-Ring)](https://img.shields.io/github/issues-closed/YvesWost/Audio-Ring)
-[![GitHub pull requests](https://img.shields.io/github/issues-pr/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/pulls)
-[![GitHub closed pull requests](https://img.shields.io/github/issues-pr-closed/YvesWost/Audio-Ring)](https://img.shields.io/github/issues-pr-closed/YvesWost/Audio-Ring)
 
 <a href="https://github.com/YvesWost/Audio-Ring/releases/latest"><img src="https://raw.githubusercontent.com/Ehviewer-Overhauled/Art/master/get-it-on-github.svg" height="75"></a>
 
-Audio Ring shares audio between your devices over the network. It is a **symmetric peer** app: every end (Windows PC or Android phone) can **listen** for connections, **connect** to a peer, or do **both at once** toward different endpoints, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.) On Windows the received stream can also be routed into a [virtual audio cable](docs/virtual-mic.md) so other apps see it as a microphone.
+Audio Ring turns the devices you already own into each other's speakers and microphones. It is a **symmetric peer** app for Windows, Linux and Android: every end can **listen** for incoming connections, **connect** out to a peer, or run **both legs at once** toward different endpoints. Once a session is up, audio flows in both directions independently, so a phone can play the PC's sound, the PC can play the phone's sound, and two PCs or two phones can stream to each other. On Windows the received stream can also be fed into a [virtual audio cable](docs/virtual-mic.md) so that other applications see it as a microphone.
 
-Both the Windows GUI and the Android app show a live **sound string chart** on the send and receive pages: the curve scrolls left as time passes, its height is the loudness, and its colour is the pitch (blue = low, red = high, auto-scaled so the pitch span fills the colour range).
+Every send and receive page, on the Windows GUI and in the Android app, carries a live **sound string chart**: the trace scrolls left as time passes, its height is the loudness in dB, and its colour is the pitch (blue for low, red for high, auto-scaled so the current pitch span fills the colour range). Silence is drawn in grey. You can see at a glance whether audio is really moving and what it sounds like, without listening.
 
-One listener can serve several receivers at once. The protocol (v2) is not compatible with 0.4.x — upgrade both ends together. See [docs/protocol.md](docs/protocol.md) and [docs/duplex-peer-design.md](docs/duplex-peer-design.md).
+**What's new in 0.5.2**
 
-Audio Ring is inherited from [mkckr0/audio-share](https://github.com/mkckr0/audio-share); see [Inherited project](#inherited-project) below.
+- The project is now named **Audio Ring**, with its own repository, issue tracker and release channel.
+- Live sound string charts on all four session pages (Windows capture/playback, Android listen/receive).
+- The automatic update check is disabled by default; the manual "Check update" button remains.
+- Protocol v2 and the duplex/parallel-role session model introduced in 0.5.x are unchanged; 0.4.x and 0.5.x are **not** wire-compatible, so upgrade both ends together.
 
-
-## Screenshots
-
-<img src="docs/img/win_01.png" width="45%" alt="docs/img/win_01.png">&nbsp;
-<img src="docs/img/win_02.png" width="45%" alt="docs/img/win_02.png">
-
-<img src="metadata/en-US/images/phoneScreenshots/1.png" width="30%" alt="metadata/en-US/images/phoneScreenshots/1.png">&nbsp;
-<img src="metadata/en-US/images/phoneScreenshots/2.png" width="30%" alt="metadata/en-US/images/phoneScreenshots/2.png">&nbsp;
-<img src="metadata/en-US/images/phoneScreenshots/3.png" width="30%" alt="metadata/en-US/images/phoneScreenshots/3.png"><br/>
-<img src="metadata/en-US/images/phoneScreenshots/4.png" width="30%" alt="metadata/en-US/images/phoneScreenshots/4.png">&nbsp;
-<img src="metadata/en-US/images/phoneScreenshots/5.png" width="30%" alt="metadata/en-US/images/phoneScreenshots/5.png">
+Audio Ring is inherited from [mkckr0/audio-share](https://github.com/mkckr0/audio-share); the inheritance statement and upstream links are kept at the [bottom of this page](#inherited-project).
 
 
 ## Requirements
+
 - A PC with Windows or Linux.
-    - Windows 10+ x86_64 with latest [Microsoft Visual C++ 2015-2022 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) ([vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)).
+    - Windows 10+ x86_64 with the latest [Microsoft Visual C++ 2015-2022 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) ([vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)).
     - Linux with PipeWire (capture/send only for now; the PipeWire playback sink is not implemented, so Linux cannot play received audio).
-- The audio player on PC can work normally. That's to say that you should have a sound card and the audio endpoint is in available state. Otherwise, you need some [extra setups](#extra-setups-for-no-audio-endpoint).
-- The phone with Android 6.0(API 23)+.
-- Plain IP reachability between the two ends (e.g. same Wi-Fi, USB tethering, or a VPN such as Tailscale). No NAT traversal is built in.
+- A working playback endpoint on the PC. If no sound card is present, see [extra setups](#extra-setups-for-no-audio-endpoint).
+- A phone with Android 6.0 (API 23)+.
+- Plain IP reachability between the two ends (same Wi-Fi, USB tethering, or a VPN such as Tailscale). No NAT traversal is built in.
+
 
 ## Usage for Windows GUI
-- Download APK file and AudioShareServer.exe from [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest).
-- Open AudioShareServer.exe. Tick the roles: **Listen** (wait for peers) and/or **Connect** (dial a peer, with automatic reconnect); both can run at the same time toward different endpoints. For Listen check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); for Connect fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start". The two sound string charts under the send and receive groups show the live audio.
-- Install the APK on your phone. The app has three pages: **Listen** (serve receivers, send microphone or device audio), **Receive** (dial a listener and play its audio) and **Settings**. Listen and Receive are independent switches and can both be on. If the PC listens, turn on Receive and fill the PC's address; if the PC connects to the phone, turn on Listen. Each page has its own sound string chart.
+
+Download `AudioShareServer.exe` from the [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest) and run it.
+
+1. In the **Mode** group tick the legs you want: **Listen** waits for peers on the chosen host/port, **Connect** dials a peer and reconnects automatically. Both can be on at the same time toward different endpoints.
+2. For Listen pick the **Host** address (`0.0.0.0` covers every interface, which is what you want for Wi-Fi plus VPN at once) and the **Port**. For Connect fill the peer's address and port.
+3. Pick the send **Source** (system audio, microphone, virtual cable, or off) and tick **Receive audio** if this end should play what arrives.
+4. Click **Start**. The status bar shows the listening port and the addresses a peer can dial.
+
+The two sound string charts under the send and receive groups update about 30 times per second while a session runs:
+
+<img src="docs/img/win_charts.jpg" width="60%" alt="Windows GUI with live capture and playback sound string charts">
+
+The upper chart is what this end sends, the lower one what it plays. Height is loudness (dBFS, clamped to -80..0), colour is pitch, and the thin vertical lines are one-second marks. The dB/Hz readout at the top right of each chart shows the newest sample. A capture chart stays flat while no receiver is connected, because the core stops capturing when there is nobody to send to.
+
+Settings, the firewall helper and the about dialog live on the second tab:
+
+<img src="docs/img/win_about.jpg" width="45%" alt="About dialog showing version 0.5.2 and the inherited project link">
+
+The about dialog lists the version, the home page of this repository and the inherited upstream project. The automatic update check is off by default on this tab; **Check update** still works on demand.
+
+
+## Usage for Android
+
+Install the APK from the [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest). The package name is unchanged from upstream, so an existing audio-share install upgrades in place. The app has three pages, reached from the bottom bar: **Listen**, **Receive** and **Settings**. Listen and Receive are independent switches and can both be on.
+
+**Listen** serves receivers and sends this phone's microphone or device audio. Turning it on starts a foreground service, so the session survives screen-off; the microphone needs the RECORD_AUDIO permission, device audio uses MediaProjection (Android 10+, with the usual screen-capture consent).
+
+<img src="docs/img/android_listen.jpg" width="30%" alt="Android listen page with a live microphone sound string chart">
+
+**Receive** dials a listener and plays its audio. Fill the listener's host and port, turn the switch on, and the page shows the session state plus the playback sound string chart:
+
+<img src="docs/img/android_receive.jpg" width="30%" alt="Android receive page playing a peer stream with a live sound string chart">
+
+**Settings** holds the playback volume, buffer multiplier, loudness enhancer, the capture source, the update controls and the about entries (home page, issues, version, inherited project):
+
+<img src="docs/img/android_settings.jpg" width="30%" alt="Android settings page showing version 0.5.2 and repository links">
+
+Pairing rules of thumb: if the PC listens, turn on Receive on the phone and type the PC's address; if the PC connects to the phone, turn on Listen on the phone. The phone's listen port is shown on its Listen page.
 
 
 ## Usage for Windows/Linux CMD
-- Download the `audio-share-server-cmd-windows.zip` for Windows, the `audio-share-server-cmd-linux.tar.gz` for Linux.
-- Uncompress the archive file.
-- Run `as-cmd --listen` to wait for peers (first LAN address, port `65530`), or `as-cmd --connect=<peer ip>` to dial a peer and keep reconnecting. Both flags can be combined to listen and dial at the same time: `as-cmd --listen=0.0.0.0:65530 --connect=192.168.3.2:65530`. `--capture-source loopback|device|tone` picks what you send; `--no-send` / `--no-recv` make an end receive-only / send-only. Use `as-cmd -h` for the full help.
-- Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
-- On the phone pick the opposite mode and tap "▶".
+
+- Download `audio-share-server-cmd-windows.zip` for Windows or `audio-share-server-cmd-linux.tar.gz` for Linux from the [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest), and uncompress it.
+- Run `as-cmd --listen` to wait for peers (first LAN address, port `65530`), or `as-cmd --connect=<peer ip>` to dial a peer and keep reconnecting. Both flags combine: `as-cmd --listen=0.0.0.0:65530 --connect=192.168.3.2:65530`. `--capture-source loopback|device|tone` picks what you send; `--no-send` / `--no-recv` make an end receive-only / send-only. `as-cmd -h` prints the full help.
+- Windows offers to add firewall rules automatically; Linux does not, so configure your firewall manually if it is enabled (see below).
+- On the phone pick the opposite leg and turn its switch on.
+
+The CMD build has no charts; it prints session and format events to the console and to `server.log`.
 
 
 ## Duplex: both directions at once
 
 After the handshake each end can send and receive on the same session:
 
-- **What you send**: Windows GUI "Source" (System audio / Microphone / Off), CMD `--capture-source` + `-e <endpoint>`; Android Settings → "Send audio (capture)" → Microphone or Device audio.
-    - Android microphone needs the RECORD_AUDIO permission and runs in a foreground service; the session keeps running while the screen is off.
-    - Device audio uses MediaProjection + AudioPlaybackCapture (Android 10+). Android asks for screen-capture consent each time it is started, apps can opt out of being captured, and DRM / call audio is never captured.
+- **What you send**: Windows GUI "Source" (system audio / microphone / off), CMD `--capture-source` plus `-e <endpoint>`; Android Settings → capture source → microphone or device audio.
+    - The Android microphone runs in a foreground service and needs RECORD_AUDIO.
+    - Device audio uses MediaProjection + AudioPlaybackCapture (Android 10+). Apps can opt out of being captured, and DRM / call audio is never captured.
     - The Android uplink is always PCM 16 bit, 48 kHz, stereo.
-- **What you play**: Windows plays received audio on the device picked in the "Receive (play)" list (or `--playback-endpoint=<id>`); Windows accepts PCM16 only. Android plays float/8/16/24/32 bit PCM (24/32 need Android 12+). Linux playback is not implemented yet.
-- **Multiple receivers**: one listener fans its audio out to every connected peer. In the reverse direction the playback device has a single owner — the first stream wins, the others are told BUSY (their downlink keeps working).
-- **Parallel roles**: one device can listen on one endpoint and connect to another at the same time (GUI: tick both Listen and Connect; CMD: pass both `--listen` and `--connect`; Android: the Listen and Receive switches are independent). The dial leg shares the listener's UDP port.
+- **What you play**: Windows plays on the endpoint picked in the receive list (or `--playback-endpoint=<id>`) and accepts PCM16 only. Android plays float/8/16/24/32 bit PCM (24/32 need Android 12+). Linux playback is not implemented yet.
+- **Multiple receivers**: one listener fans its audio out to every connected peer. In the reverse direction the playback device has a single owner: the first stream wins, the others are told BUSY while their downlink keeps working.
+- **Parallel roles**: one device can listen on one endpoint and connect to another at the same time (GUI: tick both legs; CMD: pass both flags; Android: the two switches are independent). The dial leg shares the listener's UDP port.
 - **Virtual microphone**: on Windows pick "Virtual microphone (audio cable)" in the playback list (or `--playback-endpoint virtual-mic`) to route received audio into an installed virtual cable; other apps then see it as a microphone input. See [docs/virtual-mic.md](docs/virtual-mic.md).
-- **Avoid the feedback loop**: if both ends capture "system audio" while playing each other's audio, the sound circles forever. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback. The desktop logs a warning when loopback capture and playback share the same render device, but nothing is blocked — mute one side if you hear howling.
+- **Avoid the feedback loop**: if both ends capture system audio while playing each other's audio, the sound circles forever. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback. The desktop logs a warning when loopback capture and playback share the same render device, but nothing is blocked.
+
 
 ## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
 
-Audio Ring only needs plain IP reachability between the two ends: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the listener is bound to an address the tunnel can reach.
+Audio Ring only needs plain IP reachability: no broadcast, no multicast, no discovery. Any L3 overlay works as long as both sides can route to each other and the listener binds an address the tunnel can reach.
 
 1. **Bind the listener to all interfaces** (recommended) or to its tunnel address.
-   - GUI: pick `0.0.0.0` in the "Host" list, or type it.
-   - CMD: `as-cmd --listen=0.0.0.0`
-   - Or bind the tunnel address directly: `as-cmd --listen=100.x.y.z` (tailnet) / `as-cmd --listen=10.147.20.x` (ZeroTier).
-   - Always use the `--listen=value` form. `--listen` is declared with an implicit value, so `--listen 0.0.0.0` silently keeps the default address instead of parsing the argument.
-   Binding the usual LAN address (e.g. `192.168.1.10`) is not enough: packets arriving through the tunnel adapter are addressed to the tunnel IP and will be refused.
-2. **Keep the MTU at the default `1280`.** Audio is split into UDP datagrams that fit `mtu - 44` bytes (IP + UDP + 16 byte stream header). Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); an oversized datagram is dropped silently and the audio stutters or clicks.
-   - GUI: the "MTU" field (saved as `mtu` under `[Network]` in `config.ini`).
-   - CMD: `as-cmd --listen=0.0.0.0 --mtu 1280`
-   Only raise it (up to 1500) when the whole path is plain Ethernet/Wi-Fi: `--mtu 1500`.
-3. **Type the tunnel IP of the listener in the connecting end** (the "Host" field of the app, or `--connect=100.x.y.z`). Nothing is discovered automatically.
-4. **If the phone can connect over LAN but not over the tunnel**, check Windows Firewall. "Repair Firewall" only creates rules for the currently active non-public profiles, and a tunnel adapter is often classified as Public. In that case allow `AudioShareServer.exe` for all profiles manually (Windows Security → Firewall & network protection → Allow an app through firewall), or set the tunnel network to Private.
-5. The server binds IPv4 only. Use the IPv4 address of the tunnel (`100.x.y.z` on Tailscale); IPv6-only setups are not supported.
+   - GUI: pick or type `0.0.0.0` in the Host field.
+   - CMD: `as-cmd --listen=0.0.0.0`, or bind the tunnel address directly (`--listen=100.x.y.z` on Tailscale, `--listen=10.147.20.x` on ZeroTier).
+   - Always use the `--listen=value` form: `--listen` takes an implicit value, so `--listen 0.0.0.0` silently keeps the default address.
+   Binding only the LAN address is not enough, because packets arriving through the tunnel adapter are addressed to the tunnel IP and would be refused.
+2. **Keep the MTU at the default `1280`.** Audio is split into UDP datagrams of `mtu - 44` bytes (IP + UDP + 16 byte stream header). Tunnel MTUs are smaller than Ethernet (WireGuard 1420, Tailscale 1280); oversized datagrams are dropped silently and the audio stutters. Raise it (up to 1500) only on plain Ethernet/Wi-Fi paths.
+3. **Type the tunnel IP of the listener in the connecting end.** Nothing is discovered automatically.
+4. **If the phone connects over LAN but not over the tunnel**, check Windows Firewall: "Repair Firewall" only covers the active non-public profiles, and tunnel adapters are often classified Public. Allow `AudioShareServer.exe` for all profiles manually, or mark the tunnel network Private.
+5. The server binds IPv4 only; use the tunnel's IPv4 address.
 
 
 ## Configure Firewall Rules on Linux
@@ -112,11 +130,6 @@ sudo firewall-cmd --runtime-to-permanent
 ```sh
 sudo firewall-cmd --list-rich-rules
 ```
-Output:
-```sh
-rule family="ipv4" destination address="192.168.3.2" port port="65530" protocol="tcp" accept
-rule family="ipv4" destination address="192.168.3.2" port port="65530" protocol="udp" accept
-```
 ### Remove rules
 ```sh
 address=192.168.3.2 # change it.
@@ -128,67 +141,45 @@ sudo firewall-cmd --runtime-to-permanent
 
 
 ## About Audio Format
-There are two kinds of audio format:
 
-- Capture audio format
-- Transfer audio format
+There are two kinds of audio format: the capture format and the transfer format. The transfer format is uncompressed PCM and matches the capture format. `server.log` records it at session start:
 
-The transfer audio format is uncompressed PCM data and keep same with capture audio format.
-
-You can open `server.log` to see the transfer audio format.
 ```
 [2024-10-26 14:52:48.967] [info] AudioFormat:
 encoding: ENCODING_PCM_16BIT
 channels: 2
 sample_rate: 44100
 ```
-As shown above, the encoding is `16 bit integer PCM`, the channel count is `2`, and sample rate is `44.1kHz`.
 
-On Android, AudioTrack API only support the PCM audio formats listed below:
-```
-ENCODING_PCM_FLOAT
-ENCODING_PCM_8BIT
-ENCODING_PCM_16BIT
-ENCODING_PCM_24BIT_PACKED
-ENCODING_PCM_32BIT
-```
-https://developer.android.com/reference/android/media/AudioFormat#encoding
+On Android, AudioTrack supports `ENCODING_PCM_FLOAT`, `ENCODING_PCM_8BIT`, `ENCODING_PCM_16BIT`, `ENCODING_PCM_24BIT_PACKED` and `ENCODING_PCM_32BIT` ([reference](https://developer.android.com/reference/android/media/AudioFormat#encoding)); whether a given format is available depends on the endpoint.
 
-Audio Ring support these 5 kinds of PCM format, but whether specific format is available depends on the audio endpoint.
+On Windows the default capture encoding is 16 bit integer PCM at the endpoint's channel count and sample rate. Float PCM is offered as an option, but some phones reject float AudioTrack writes, so 16 bit stays the default. Channels and sample rate follow the endpoint's default format; change them in the Sound Panel (`mmsys.cpl`) → Playback → Properties → Advanced, or in your sound card's console. `as-cmd` accepts `--channels` / `--sample-rate` for Linux compatibility but falls back to a supported format on Windows when the endpoint cannot deliver the requested one ([device formats](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats)).
 
-On Windows, the default capture encoding is 16 bit integer PCM at the audio endpoint's channel count and sample rate. Float PCM is offered as an option, but some phones reject writes to float `AudioTrack`s, so 16 bit stays the default. The channel count and sample rate still follow the audio endpoint's default format. You may change the format by setting Sound Panel(`mmsys.cpl`). In Sound Panel's `Playback` tab, right click one available endpoint, and open Properties Panel, and select `Advanced` tab, and change `Default Format` and click `Apply`. This can be also done in `Realtek Audio Console`, if you use a Realtek audio card. The capture audio format must has the same channels and sample rate with the audio endpoint. So if you want to change them, you can only open Sound Panel and set default format. To be compatible with Linux, the `as-cmd` can still set the `--channels` or `--sample-rate` on Windows. However, it will fallback to the proper audio format, because it doesn't support the expected in most cases.
+On Linux PipeWire may offer planar formats such as `SPA_AUDIO_FORMAT_F32P`, which Android cannot play, so the capture encoding is forced to `SPA_AUDIO_FORMAT_F32_LE`; channels and sample rate stay as PipeWire gives them.
 
-https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats
-
-On Linux, the default capture audio format could have been given by PipeWire completely. However, the default audio encoding may be planar, such as `SPA_AUDIO_FORMAT_F32P`. Android's AudioTrack can't play it. So the default audio encoding is forced to `SPA_AUDIO_FORMAT_F32_LE`(32 bit float PCM with little endian). The default channels and sample rate are untouched and given by PipeWire.
-
-Note that decrease the encoding bitwise or sample rate can decrease network bandwidth, but can also increase the blank noise, also known as audio loss.
+Lowering the bit depth or sample rate saves bandwidth but adds quantisation noise.
 
 
 ## About Volume
-The final volume that you hear is affected by the following volume:
 
-- PC system volume.
-- Audio player volume on PC.
+The loudness you finally hear is the product of several independent gains:
+
+- PC system volume and player volume.
 - Android system media volume.
-- "Audio Volume" on Android app.
-- "Loudness Enhancer" on Android app.
+- "Audio volume" (linear gain) in the Android app.
+- "Loudness enhancer" in the Android app.
 
-**They are all independent.** If you max the volume of your PC and audio player, and still feel it's not enough, but don't want to change the Android system volume, you can increase "Loudness Enhancer" on app's Settings. It won't affect the system volume. The "Audio Volume" on app can decrease the volume you hear without changing system volume.
-
-**Too much loudness will hurt your ear!!!** "Loudness Enhancer" has a limit of `3000mB`. It's enough for most cases. If you still need more loudness, just directly change Android system volume.
+If the PC and player are already maxed and it is still too quiet, raise the loudness enhancer instead of the Android system volume; it does not touch the system setting. The enhancer caps at `3000mB`. **Too much loudness hurts your ears**: beyond the cap, change the system volume deliberately.
 
 
 ## Extra Setups for "No Audio Endpoint"
 ### For Windows
-#### Method 1: Make audio endpoint available when speaker doesn't plug in
-Realtek sound card can make audio endpoint available when speaker doesn't plug in. Just open Realtek Audio Console, select "Device advanced settings" tab, and switch on "Disable front panel front popup dialog" option. Then the audio endpoint will show up. Other sound card may have similar options. If you can't find, then turn to Method 2.
-
-#### Method 2: Install a third-party virtual audio device driver
-At present, I haven't find a way to create virtual audio endpoint. The only way to achieve it is to write a virtual audio device driver. But it need a EV Code Signing Certificate to sign it. Otherwise, user can't install it. I don't want to pay for it. And there are many existed third-party virtual audio device drivers. You can find one or post one that you know at [Virtual Audio Device Driver on Windows](https://github.com/mkckr0/audio-share/discussions/59) (upstream discussion). Generally, a driver has an INF file. Right click it and click "Install" to install it.
-
+#### Method 1: keep the endpoint available with no speaker plugged in
+Realtek cards can keep the render endpoint alive without a plug: Realtek Audio Console → Device advanced settings → disable the front-panel popup dialog. Other vendors have similar options.
+#### Method 2: install a third-party virtual audio device driver
+Windows cannot create a virtual render endpoint without a signed driver, and signing one needs an EV certificate. Use an existing third-party virtual audio cable driver instead; install its INF by right-click → Install. Upstream keeps a list of known drivers in [its discussion](https://github.com/mkckr0/audio-share/discussions/59).
 ### For Linux
-Thanks to PipeWire, it's very easy for Linux to create a virtual audio endpoint, even without a root privilege. Just copy the below config to `~/.config/pipewire/pipewire.conf.d/audio-ring-sink.conf`
+PipeWire creates a virtual sink without root. Copy this into `~/.config/pipewire/pipewire.conf.d/audio-ring-sink.conf`:
 ```
 context.objects = [
     {   factory = adapter
@@ -206,50 +197,29 @@ context.objects = [
     }
 ]
 ```
-Then run `systemctl --user restart pipewire` to restart the PipeWire service.  
-Finally, you can see the added endpoint "Audio Ring Sink".
-```sh
-[abc@localhost ~]$ as-cmd -l
-[2024-03-17 22:46:14.563] [info] pipewire header_version: 0.3.48, library_version: 0.3.67
-endpoint_list:
-        * id: 30   name: Audio Ring Sink
-total: 1
-```
+Restart with `systemctl --user restart pipewire`; the endpoint "Audio Ring Sink" then appears in `as-cmd -l`.
 
 
 ## Known Issues
 
 ### The quick settings tile can't start playback directly
-
-[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/foreground-services#bg-access-restrictions)  
-Turns off or ignore battery optimizations can let it work.
+[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/foreground-services#bg-access-restrictions). Turning off battery optimization for the app lets it work.
 
 
 ## Compile from source
 
-- Android App
-    - Install JDK 17 manually or by Andorid Studio.
-    - Android Studio will import all dependencies automatically.
+- **Android app**: JDK 17 (manually or via Android Studio); Android Studio imports the dependencies. `gradlew assembleDebug` produces `app/build/outputs/apk/debug/audio-ring-app-<version>-debug.apk`. Release builds sign with your own key, read from `keystore.properties` at the repository root.
+- **Server MFC**: vcpkg with `vcpkg install asio protobuf spdlog[wchar] wil nlohmann-json`, triplet `x64-windows-static-md`; Visual Studio 2022 with the C++ desktop workload and the MFC component.
+- **Server CMD**: CMake plus a C++20 compiler; Linux also needs `libpipewire-dev` / `pipewire-devel`. Install vcpkg and set `VCPKG_ROOT` (used by `CMakePresets.json`), then `vcpkg install asio protobuf cxxopts` (triplet `x64-windows-static-md` on Windows, `x64-linux` on Linux; Windows additionally `spdlog[wchar] wil`, Linux `spdlog`). Configure and build with `cmake --preset windows-Release` / `cmake --build --preset windows-Release` (or `linux-Release`); the binary lands in `out/install/<preset>/bin/as-cmd`. On Windows the repository root also ships `build-win.cmd` for an MSYS2 UCRT64 toolchain.
 
-- Server MFC
-    - vcpkg is required for install dependencies.
-    - Run `vcpkg install asio protobuf spdlog[wchar] wil nlohmann-json` to install deps. The vcpkg triplet is `x64-windows-static-md`.
-    - Visual Studio 2022 with "Desktop development with C++" workload and "C++ MFC for latest v143 build tools (x86 & x64)" option is required for compiling.
-
-- Server CMD
-    - CMake and a compiler support C++20 is required. Linux also need `libpipewire-dev` or `pipewire-devel`.
-    - Install vcpkg, and set `VPCKG_ROOT` env. This env is required by `CMakePresets.json`.
-    - Run `vcpkg install asio protobuf cxxopts` to install deps. The vcpkg triplet is `x64-windows-static-md` for Windows, `x64-linux` for Linux. In addition, Windows need run `vcpkg install spdlog[wchar] wil`, and Linux need run `vcpkg install spdlog`.
-    - Run `cmake --preset linux-Release` to configure.
-    - Run `cmake --build --preset linux-Release` to build. The `as-cmd` is located at `out/install/linux-Release/bin/as-cmd`.
-    - For Windows, replace `linux` to `windows` in previous two steps.
 
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=YvesWost/Audio-Ring&type=Date)](https://star-history.com/#YvesWost/Audio-Ring&Date)
 
+
 ## License
-This project is licensed under the [Apache-2.0 license](https://opensource.org/license/apache-2-0) .
+This project is licensed under the [Apache-2.0 license](https://opensource.org/license/apache-2-0).
 ```
    Copyright 2022-2024 mkckr0 <https://github.com/mkckr0>
    Copyright 2026 YvesWost <https://github.com/YvesWost>
@@ -291,8 +261,3 @@ Audio Ring is a fork of **[mkckr0/audio-share](https://github.com/mkckr0/audio-s
 - Upstream SourceForge downloads: <https://sourceforge.net/projects/audio-share/files>
 
 The Android package name (`io.github.mkckr0.audio_share_app`) is kept so existing installs upgrade in place.
-
-### Upstream sponsors
-
-- [Mosklia](https://github.com/Mosklia)
-- [YuHuanTin](https://github.com/yuhuantin)
