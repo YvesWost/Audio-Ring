@@ -1,0 +1,3 @@
+Renamed to Audio Ring; new home github.com/YvesWost/Audio-Ring.
+Live sound string chart on the Listen and Receive pages: height = loudness, colour = pitch, scrolling with time.
+Automatic update check disabled; manual check and issue reporting now point to the new repository.

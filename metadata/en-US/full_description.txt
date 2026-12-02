@@ -1,3 +1,4 @@
-Audio Share can share Windows/Linux computer's audio to Android phone over network, so your phone becomes the speaker of computer. (You needn't buy a new speaker😄.)
+Audio Ring shares audio between your devices over the network: your phone can be the speaker of your computer, your computer can be the speaker of your phone, and both directions can stream at once. (You needn't buy a new speaker😄.)
 
-Usage and server program from <a href="https://github.com/mkckr0/audio-share">https://github.com/mkckr0/audio-share</a>
+Project home: <a href="https://github.com/YvesWost/Audio-Ring">https://github.com/YvesWost/Audio-Ring</a>
+Inherited from <a href="https://github.com/mkckr0/audio-share">mkckr0/audio-share</a>.

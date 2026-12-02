@@ -539,7 +539,7 @@ object SessionManager {
     private fun acquireLocks(ctx: Context) {
         try {
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "audio-share:session").apply {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "audio-ring:session").apply {
                 acquire()
             }
             val wm = ctx.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -549,7 +549,7 @@ object SessionManager {
                 @Suppress("DEPRECATION")
                 WifiManager.WIFI_MODE_FULL_HIGH_PERF
             }
-            wifiLock = wm.createWifiLock(mode, "audio-share:wifi").apply { acquire() }
+            wifiLock = wm.createWifiLock(mode, "audio-ring:wifi").apply { acquire() }
         } catch (e: Exception) {
             Log.d(tag, "acquire locks failed: ${e.message}")
         }

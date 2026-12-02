@@ -23,8 +23,6 @@
 
 using json = nlohmann::json;
 
-constexpr int check_update_interval = 3 * 60 * 60 * 1000;
-
 // CAppSettingsTabPanel dialog
 
 IMPLEMENT_DYNAMIC(CAppSettingsTabPanel, CTabPanel)
@@ -88,10 +86,12 @@ BOOL CAppSettingsTabPanel::OnInitDialog()
     m_nWhenAppStart = theApp.GetProfileIntW(m_lpszSection, L"WhenAppStart", 0);
     m_nWhenClose = theApp.GetProfileIntW(m_lpszSection, L"WhenClose", 0);
 
-    m_bAutoUpdate = theApp.GetProfileIntW(m_lpszSection, L"AutoUpdate", false);
-    if (m_bAutoUpdate) {
-        this->SetTimer(TIMER_ID_CHECK_UPDATE, check_update_interval, nullptr);
-    }
+    // Auto check for update is disabled in Audio Ring. Clear the stored
+    // flag so an upgrade from an older install cannot re-arm the timer,
+    // and grey out the checkbox; the manual button still works.
+    m_bAutoUpdate = FALSE;
+    theApp.WriteProfileIntW(m_lpszSection, L"AutoUpdate", 0);
+    GetDlgItem(IDC_CHECK_AUTO_UPDATE)->EnableWindow(FALSE);
 
     // language list
     CString s;
@@ -193,13 +193,13 @@ void CAppSettingsTabPanel::OnBnClickedButtonReppairFirewall()
         pNetFwRule->put_ApplicationName(_bstr_t(exe_path.c_str()));
         pNetFwRule->put_Profiles(profileTypesBitmask);
 
-        pNetFwRule->put_Name(_bstr_t(L"Audio Share Server(TCP-In)"));
-        pNetFwRule->put_Description(_bstr_t(L"Audio Share Server(TCP-In)"));
+        pNetFwRule->put_Name(_bstr_t(L"Audio Ring(TCP-In)"));
+        pNetFwRule->put_Description(_bstr_t(L"Audio Ring(TCP-In)"));
         pNetFwRule->put_Protocol(NET_FW_IP_PROTOCOL_TCP);
         THROW_IF_FAILED((pNetFwRules->Add(pNetFwRule.get())));
 
-        pNetFwRule->put_Name(_bstr_t(L"Audio Share Server(UDP-In)"));
-        pNetFwRule->put_Description(_bstr_t(L"Audio Share Server(UDP-In)"));
+        pNetFwRule->put_Name(_bstr_t(L"Audio Ring(UDP-In)"));
+        pNetFwRule->put_Description(_bstr_t(L"Audio Ring(UDP-In)"));
         pNetFwRule->put_Protocol(NET_FW_IP_PROTOCOL_UDP);
         THROW_IF_FAILED((pNetFwRules->Add(pNetFwRule.get())));
 
@@ -232,14 +232,11 @@ void CAppSettingsTabPanel::OnBnClickedButtonHide()
 
 void CAppSettingsTabPanel::OnBnClickedCheckAutoUpdate()
 {
-    this->UpdateData();
-    theApp.WriteProfileInt(m_lpszSection, L"AutoUpdate", m_bAutoUpdate);
-    if (m_bAutoUpdate) {
-        this->SetTimer(TIMER_ID_CHECK_UPDATE, check_update_interval, nullptr);
-    }
-    else {
-        this->KillTimer(TIMER_ID_CHECK_UPDATE);
-    }
+    // Disabled feature: keep the flag off no matter what.
+    m_bAutoUpdate = FALSE;
+    theApp.WriteProfileInt(m_lpszSection, L"AutoUpdate", 0);
+    KillTimer(TIMER_ID_CHECK_UPDATE);
+    ((CButton*)GetDlgItem(IDC_CHECK_AUTO_UPDATE))->SetCheck(BST_UNCHECKED);
 }
 
 void CAppSettingsTabPanel::OnBnClickedWhenAppStart(UINT nID)
@@ -265,14 +262,14 @@ void CAppSettingsTabPanel::CheckForUpdate(bool bPromptError)
         try
         {
             CInternetSession session(
-                L"Audio Share Server",
+                L"Audio Ring",
                 INTERNET_NO_CALLBACK,
                 INTERNET_OPEN_TYPE_DIRECT,
                 0, 0,
                 INTERNET_FLAG_DONT_CACHE
             );
             auto httpFile = (CHttpFile*)session.OpenURL(
-                L"https://api.github.com/repos/mkckr0/audio-share/releases/latest",
+                L"https://api.github.com/repos/YvesWost/Audio-Ring/releases/latest",
                 INTERNET_NO_CALLBACK,
                 INTERNET_FLAG_TRANSFER_BINARY | INTERNET_FLAG_RELOAD
             );
@@ -326,11 +323,8 @@ void CAppSettingsTabPanel::CheckForUpdate(bool bPromptError)
 
 void CAppSettingsTabPanel::OnTimer(UINT_PTR nIDEvent)
 {
-    // TODO: Add your message handler code here and/or call default
-    if (nIDEvent == TIMER_ID_CHECK_UPDATE) {
-        CheckForUpdate(false);
-    }
-
+    // The periodic update timer is never armed (auto check is disabled).
+    UNREFERENCED_PARAMETER(nIDEvent);
     CTabPanel::OnTimer(nIDEvent);
 }
 

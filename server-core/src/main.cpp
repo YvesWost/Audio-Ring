@@ -57,7 +57,7 @@ const char* source_name(audio_manager::source_t source)
 void print_run_banner(bool listening, const string& host, uint16_t port, const network_manager::run_config& config,
                       const string& playback_endpoint, const string& recv_dump)
 {
-    spdlog::info("audio-share {} | {}", AUDIO_SHARE_VERSION, listening ? "listen: accept any number of peers" : "connect: dial one peer");
+    spdlog::info("audio-ring {} | {}", AUDIO_SHARE_VERSION, listening ? "listen: accept any number of peers" : "connect: dial one peer");
 
     if (listening) {
         spdlog::info("bind      {}:{}", host, port);

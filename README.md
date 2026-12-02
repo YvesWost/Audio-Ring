@@ -1,40 +1,35 @@
-# Audio Share
+# Audio Ring
 <p align="center">
     <img src="metadata/en-US/images/icon.png" width="20%" alt="metadata/en-US/images/icon.png">
 </p>
 
-[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/mkckr0/audio-share?logo=github)](https://github.com/mkckr0/audio-share/releases/latest)
-[![F-Droid](https://img.shields.io/f-droid/v/io.github.mkckr0.audio_share_app?logo=F-Droid)](https://f-droid.org/packages/io.github.mkckr0.audio_share_app)
-[![GitHub license](https://img.shields.io/github/license/mkckr0/audio-share)](https://img.shields.io/github/license/mkckr0/audio-share)
-[![GitHub Release Date](https://img.shields.io/github/release-date/mkckr0/audio-share)](https://img.shields.io/github/release-date/mkckr0/audio-share)
-[![GitHub last commit](https://img.shields.io/github/last-commit/mkckr0/audio-share)](https://img.shields.io/github/last-commit/mkckr0/audio-share)
-[![GitHub contributors](https://img.shields.io/github/contributors/mkckr0/audio-share)](https://img.shields.io/github/contributors/mkckr0/audio-share)
-[![GitHub commit activity](https://img.shields.io/github/commit-activity/y/mkckr0/audio-share)](https://img.shields.io/github/commit-activity/y/mkckr0/audio-share)
-[![GitHub Repo stars](https://img.shields.io/github/stars/mkckr0/audio-share?style=flat)](https://img.shields.io/github/stars/mkckr0/audio-share)
-[![GitHub forks](https://img.shields.io/github/forks/mkckr0/audio-share?style=flat)](https://img.shields.io/github/forks/mkckr0/audio-share)
-[![GitHub watchers](https://img.shields.io/github/watchers/mkckr0/audio-share?style=flat)](https://img.shields.io/github/watchers/mkckr0/audio-share)
-[![GitHub language count](https://img.shields.io/github/languages/count/mkckr0/audio-share)](https://img.shields.io/github/languages/count/mkckr0/audio-share)
-[![GitHub top language](https://img.shields.io/github/languages/top/mkckr0/audio-share)](https://img.shields.io/github/languages/top/mkckr0/audio-share)
-[![GitHub repo size](https://img.shields.io/github/repo-size/mkckr0/audio-share)](https://img.shields.io/github/repo-size/mkckr0/audio-share)
-[![GitHub all releases](https://img.shields.io/github/downloads/mkckr0/audio-share/total?logo=github)](https://img.shields.io/github/downloads/mkckr0/audio-share/total)
-[![Download Audio Share](https://img.shields.io/sourceforge/dt/audio-share.svg?logo=sourceforge)](https://sourceforge.net/projects/audio-share/files)
-[![GitHub issues](https://img.shields.io/github/issues/mkckr0/audio-share)](https://img.shields.io/github/issues/mkckr0/audio-share)
-[![GitHub closed issues](https://img.shields.io/github/issues-closed/mkckr0/audio-share)](https://img.shields.io/github/issues-closed/mkckr0/audio-share)
-[![GitHub pull requests](https://img.shields.io/github/issues-pr/mkckr0/audio-share)](https://img.shields.io/github/issues-pr/mkckr0/audio-share)
-[![GitHub closed pull requests](https://img.shields.io/github/issues-pr-closed/mkckr0/audio-share)](https://img.shields.io/github/issues-pr-closed/mkckr0/audio-share)
-[![Release](https://github.com/mkckr0/audio-share/actions/workflows/release.yml/badge.svg)](https://github.com/mkckr0/audio-share/actions/workflows/release.yml)
-[![GitHub number of milestones](https://img.shields.io/github/milestones/open/mkckr0/audio-share)](https://github.com/mkckr0/audio-share/milestones?state=open)
-[![GitHub milestone details](https://img.shields.io/github/milestones/progress-percent/mkckr0/audio-share/3)](https://github.com/mkckr0/audio-share/milestone/3)
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fmkckr0%2Faudio-share.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fmkckr0%2Faudio-share?ref=badge_shield)
+[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/YvesWost/Audio-Ring?logo=github)](https://github.com/YvesWost/Audio-Ring/releases/latest)
+[![GitHub license](https://img.shields.io/github/license/YvesWost/Audio-Ring)](https://img.shields.io/github/license/YvesWost/Audio-Ring)
+[![GitHub Release Date](https://img.shields.io/github/release-date/YvesWost/Audio-Ring)](https://img.shields.io/github/release-date/YvesWost/Audio-Ring)
+[![GitHub last commit](https://img.shields.io/github/last-commit/YvesWost/Audio-Ring)](https://img.shields.io/github/last-commit/YvesWost/Audio-Ring)
+[![GitHub contributors](https://img.shields.io/github/contributors/YvesWost/Audio-Ring)](https://img.shields.io/github/contributors/YvesWost/Audio-Ring)
+[![GitHub commit activity](https://img.shields.io/github/commit-activity/y/YvesWost/Audio-Ring)](https://img.shields.io/github/commit-activity/y/YvesWost/Audio-Ring)
+[![GitHub Repo stars](https://img.shields.io/github/stars/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/stars/YvesWost/Audio-Ring)
+[![GitHub forks](https://img.shields.io/github/forks/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/forks/YvesWost/Audio-Ring)
+[![GitHub watchers](https://img.shields.io/github/watchers/YvesWost/Audio-Ring?style=flat)](https://img.shields.io/github/watchers/YvesWost/Audio-Ring)
+[![GitHub language count](https://img.shields.io/github/languages/count/YvesWost/Audio-Ring)](https://img.shields.io/github/languages/count/YvesWost/Audio-Ring)
+[![GitHub top language](https://img.shields.io/github/languages/top/YvesWost/Audio-Ring)](https://img.shields.io/github/languages/top/YvesWost/Audio-Ring)
+[![GitHub repo size](https://img.shields.io/github/repo-size/YvesWost/Audio-Ring)](https://img.shields.io/github/repo-size/YvesWost/Audio-Ring)
+[![GitHub all releases](https://img.shields.io/github/downloads/YvesWost/Audio-Ring/total?logo=github)](https://img.shields.io/github/downloads/YvesWost/Audio-Ring/total)
+[![GitHub issues](https://img.shields.io/github/issues/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/issues)
+[![GitHub closed issues](https://img.shields.io/github/issues-closed/YvesWost/Audio-Ring)](https://img.shields.io/github/issues-closed/YvesWost/Audio-Ring)
+[![GitHub pull requests](https://img.shields.io/github/issues-pr/YvesWost/Audio-Ring)](https://github.com/YvesWost/Audio-Ring/pulls)
+[![GitHub closed pull requests](https://img.shields.io/github/issues-pr-closed/YvesWost/Audio-Ring)](https://img.shields.io/github/issues-pr-closed/YvesWost/Audio-Ring)
 
-<a href="https://github.com/mkckr0/audio-share/releases/latest"><img src="https://raw.githubusercontent.com/Ehviewer-Overhauled/Art/master/get-it-on-github.svg" height="75"></a>
-<a href="https://f-droid.org/packages/io.github.mkckr0.audio_share_app"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" height="75"></a>
+<a href="https://github.com/YvesWost/Audio-Ring/releases/latest"><img src="https://raw.githubusercontent.com/Ehviewer-Overhauled/Art/master/get-it-on-github.svg" height="75"></a>
 
-<a href="https://sourceforge.net/projects/audio-share/files"><img alt="Download Audio Share" src="https://a.fsdn.com/con/app/sf-download-button?button_size=2x" width=276 height=48></a>
+Audio Ring shares audio between your devices over the network. It is a **symmetric peer** app: every end (Windows PC or Android phone) can **listen** for connections, **connect** to a peer, or do **both at once** toward different endpoints, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.) On Windows the received stream can also be routed into a [virtual audio cable](docs/virtual-mic.md) so other apps see it as a microphone.
 
-Audio Share shares audio between your devices over the network. Since 0.5.0 it is a **symmetric peer** app: every end (Windows PC or Android phone) can **listen** for connections, **connect** to a peer, or do **both at once** toward different endpoints, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.) On Windows the received stream can also be routed into a [virtual audio cable](docs/virtual-mic.md) so other apps see it as a microphone.
+Both the Windows GUI and the Android app show a live **sound string chart** on the send and receive pages: the curve scrolls left as time passes, its height is the loudness, and its colour is the pitch (blue = low, red = high, auto-scaled so the pitch span fills the colour range).
 
 One listener can serve several receivers at once. The protocol (v2) is not compatible with 0.4.x — upgrade both ends together. See [docs/protocol.md](docs/protocol.md) and [docs/duplex-peer-design.md](docs/duplex-peer-design.md).
+
+Audio Ring is inherited from [mkckr0/audio-share](https://github.com/mkckr0/audio-share); see [Inherited project](#inherited-project) below.
 
 
 ## Screenshots
@@ -58,9 +53,9 @@ One listener can serve several receivers at once. The protocol (v2) is not compa
 - Plain IP reachability between the two ends (e.g. same Wi-Fi, USB tethering, or a VPN such as Tailscale). No NAT traversal is built in.
 
 ## Usage for Windows GUI
-- Download APK file and AudioShareServer.exe from [latest release](https://github.com/mkckr0/audio-share/releases/latest).
-- Open AudioShareServer.exe. Tick the roles: **Listen** (wait for peers) and/or **Connect** (dial a peer, with automatic reconnect); both can run at the same time toward different endpoints. For Listen check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); for Connect fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start".
-- Install the APK on your phone. The app has three pages: **Listen** (serve receivers, send microphone or device audio), **Receive** (dial a listener and play its audio) and **Settings**. Listen and Receive are independent switches and can both be on. If the PC listens, turn on Receive and fill the PC's address; if the PC connects to the phone, turn on Listen.
+- Download APK file and AudioShareServer.exe from [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest).
+- Open AudioShareServer.exe. Tick the roles: **Listen** (wait for peers) and/or **Connect** (dial a peer, with automatic reconnect); both can run at the same time toward different endpoints. For Listen check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); for Connect fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start". The two sound string charts under the send and receive groups show the live audio.
+- Install the APK on your phone. The app has three pages: **Listen** (serve receivers, send microphone or device audio), **Receive** (dial a listener and play its audio) and **Settings**. Listen and Receive are independent switches and can both be on. If the PC listens, turn on Receive and fill the PC's address; if the PC connects to the phone, turn on Listen. Each page has its own sound string chart.
 
 
 ## Usage for Windows/Linux CMD
@@ -87,7 +82,7 @@ After the handshake each end can send and receive on the same session:
 
 ## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
 
-Audio Share only needs plain IP reachability between the two ends: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the listener is bound to an address the tunnel can reach.
+Audio Ring only needs plain IP reachability between the two ends: there is no broadcast, no multicast and no discovery. Any L3 overlay network therefore works, as long as both sides can route to each other and the listener is bound to an address the tunnel can reach.
 
 1. **Bind the listener to all interfaces** (recommended) or to its tunnel address.
    - GUI: pick `0.0.0.0` in the "Host" list, or type it.
@@ -159,7 +154,7 @@ ENCODING_PCM_32BIT
 ```
 https://developer.android.com/reference/android/media/AudioFormat#encoding
 
-Audio Share support these 5 kinds of PCM format, but whether specific format is available depends on the audio endpoint.
+Audio Ring support these 5 kinds of PCM format, but whether specific format is available depends on the audio endpoint.
 
 On Windows, the default capture encoding is 16 bit integer PCM at the audio endpoint's channel count and sample rate. Float PCM is offered as an option, but some phones reject writes to float `AudioTrack`s, so 16 bit stays the default. The channel count and sample rate still follow the audio endpoint's default format. You may change the format by setting Sound Panel(`mmsys.cpl`). In Sound Panel's `Playback` tab, right click one available endpoint, and open Properties Panel, and select `Advanced` tab, and change `Default Format` and click `Apply`. This can be also done in `Realtek Audio Console`, if you use a Realtek audio card. The capture audio format must has the same channels and sample rate with the audio endpoint. So if you want to change them, you can only open Sound Panel and set default format. To be compatible with Linux, the `as-cmd` can still set the `--channels` or `--sample-rate` on Windows. However, it will fallback to the proper audio format, because it doesn't support the expected in most cases.
 
@@ -190,16 +185,16 @@ The final volume that you hear is affected by the following volume:
 Realtek sound card can make audio endpoint available when speaker doesn't plug in. Just open Realtek Audio Console, select "Device advanced settings" tab, and switch on "Disable front panel front popup dialog" option. Then the audio endpoint will show up. Other sound card may have similar options. If you can't find, then turn to Method 2.
 
 #### Method 2: Install a third-party virtual audio device driver
-At present, I haven't find a way to create virtual audio endpoint. The only way to achieve it is to write a virtual audio device driver. But it need a EV Code Signing Certificate to sign it. Otherwise, user can't install it. I don't want to pay for it. And there are many existed third-party virtual audio device drivers. You can find one or post one that you know at [Virtual Audio Device Driver on Windows](https://github.com/mkckr0/audio-share/discussions/59). Generally, a driver has an INF file. Right click it and click "Install" to install it.
+At present, I haven't find a way to create virtual audio endpoint. The only way to achieve it is to write a virtual audio device driver. But it need a EV Code Signing Certificate to sign it. Otherwise, user can't install it. I don't want to pay for it. And there are many existed third-party virtual audio device drivers. You can find one or post one that you know at [Virtual Audio Device Driver on Windows](https://github.com/mkckr0/audio-share/discussions/59) (upstream discussion). Generally, a driver has an INF file. Right click it and click "Install" to install it.
 
 ### For Linux
-Thanks to PipeWire, it's very easy for Linux to create a virtual audio endpoint, even without a root privilege. Just copy the below config to `~/.config/pipewire/pipewire.conf.d/audio-share-sink.conf`
+Thanks to PipeWire, it's very easy for Linux to create a virtual audio endpoint, even without a root privilege. Just copy the below config to `~/.config/pipewire/pipewire.conf.d/audio-ring-sink.conf`
 ```
 context.objects = [
     {   factory = adapter
         args = {
            factory.name     = support.null-audio-sink
-           node.name        = "Audio Share Sink"
+           node.name        = "Audio Ring Sink"
            media.class      = Audio/Sink
            object.linger    = true
            audio.position   = [ FL FR ]
@@ -212,12 +207,12 @@ context.objects = [
 ]
 ```
 Then run `systemctl --user restart pipewire` to restart the PipeWire service.  
-Finally, you can see the added endpoint "Audio Share Sink".
+Finally, you can see the added endpoint "Audio Ring Sink".
 ```sh
 [abc@localhost ~]$ as-cmd -l
 [2024-03-17 22:46:14.563] [info] pipewire header_version: 0.3.48, library_version: 0.3.67
 endpoint_list:
-        * id: 30   name: Audio Share Sink
+        * id: 30   name: Audio Ring Sink
 total: 1
 ```
 
@@ -251,12 +246,13 @@ Turns off or ignore battery optimizations can let it work.
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=mkckr0/audio-share&type=Date)](https://star-history.com/#mkckr0/audio-share&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=YvesWost/Audio-Ring&type=Date)](https://star-history.com/#YvesWost/Audio-Ring&Date)
 
 ## License
 This project is licensed under the [Apache-2.0 license](https://opensource.org/license/apache-2-0) .
 ```
    Copyright 2022-2024 mkckr0 <https://github.com/mkckr0>
+   Copyright 2026 YvesWost <https://github.com/YvesWost>
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.
@@ -270,8 +266,6 @@ This project is licensed under the [Apache-2.0 license](https://opensource.org/l
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
-
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fmkckr0%2Faudio-share.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fmkckr0%2Faudio-share?ref=badge_large)
 
 
 ## Used Third-party Libraries
@@ -288,7 +282,17 @@ This project is licensed under the [Apache-2.0 license](https://opensource.org/l
 - [MaterialKolor](https://github.com/jordond/MaterialKolor) licensed under the [MIT license](https://github.com/jordond/MaterialKolor/blob/main/LICENSE)
 
 
-## Sponsors
+## Inherited project
+
+Audio Ring is a fork of **[mkckr0/audio-share](https://github.com/mkckr0/audio-share)** by [mkckr0](https://github.com/mkckr0), from which it inherits the codebase and the Apache-2.0 license. The original project's distribution channels and community remain upstream:
+
+- Upstream repository: <https://github.com/mkckr0/audio-share>
+- Upstream F-Droid listing: <https://f-droid.org/packages/io.github.mkckr0.audio_share_app>
+- Upstream SourceForge downloads: <https://sourceforge.net/projects/audio-share/files>
+
+The Android package name (`io.github.mkckr0.audio_share_app`) is kept so existing installs upgrade in place.
+
+### Upstream sponsors
 
 - [Mosklia](https://github.com/Mosklia)
 - [YuHuanTin](https://github.com/yuhuantin)

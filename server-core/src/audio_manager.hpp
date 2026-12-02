@@ -152,6 +152,8 @@ private:
 
     playback_config _playback_config;
     std::unique_ptr<playback_sink> _playback;
+    int _playback_rate = 0;
+    int _playback_channels = 0;
     mutable std::mutex _playback_mutex;
     std::ofstream _recv_dump;
 };

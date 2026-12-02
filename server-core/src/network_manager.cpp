@@ -17,6 +17,7 @@
 #include "network_manager.hpp"
 #include "formatter.hpp"
 #include "audio_manager.hpp"
+#include "sound_meter.hpp"
 #include <atomic>
 
 #include <list>
@@ -931,6 +932,15 @@ void network_manager::send_audio_to_peers(const char* data, size_t count, int bl
 {
     if (count == 0 || block_align <= 0 || !_ioc) {
         return;
+    }
+
+    // Visualizer tap: one capture feeds every send stream, so this is the
+    // single place where the outgoing PCM is complete and format-stable.
+    if (sound_meter::instance().enabled() && _audio_manager) {
+        audio_manager::AudioFormat format;
+        if (_audio_manager->get_capture_format(format)) {
+            sound_meter::instance().capture().feed(data, count, format.encoding(), format.channels(), format.sample_rate());
+        }
     }
 
     constexpr int ip_header_size = 20;

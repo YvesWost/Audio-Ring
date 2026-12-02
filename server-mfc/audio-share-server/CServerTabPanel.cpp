@@ -82,6 +82,13 @@ BOOL CServerTabPanel::OnInitDialog()
     m_audio_manager = std::make_shared<audio_manager>();
     m_network_manager = std::make_shared<network_manager>(m_audio_manager);
 
+    // Real-time sound charts: capture curve in the send group, playback
+    // curve in the receive group. Enabling the meter makes the core feed
+    // both channels; headless runs keep it off.
+    sound_meter::instance().set_enabled(true);
+    m_chartCapture.CreateFromPlaceholder(IDC_CHART_CAPTURE, this, sound_meter::instance().capture());
+    m_chartPlayback.CreateFromPlaceholder(IDC_CHART_PLAYBACK, this, sound_meter::instance().playback());
+
     // init controls data
     this->OnBnClickedButtonReset();
 
@@ -619,6 +626,7 @@ void CServerTabPanel::OnTimer(UINT_PTR nIDEvent)
 void CServerTabPanel::OnDestroy()
 {
     KillTimer(1);
+    sound_meter::instance().set_enabled(false);
     CDialogEx::OnDestroy();
 }
 

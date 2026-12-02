@@ -12,6 +12,8 @@
     <string name="label_session_hint">监听与接收相互独立，可同时连接不同的对端</string>
     <string name="label_session_running">会话运行中</string>
     <string name="label_idle">空闲</string>
+    <string name="label_sound_chart">声弦图</string>
+    <string name="label_sound_chart_hint">高度为响度，颜色为音调（蓝低音、红高音）；向左滚动，右侧最新</string>
     <!-- Home Screen -->
     <string name="label_host">主机</string>
     <string name="label_port">端口</string>
@@ -42,12 +44,14 @@
     <string name="label_notification_settings">通知设置</string>
     <string name="label_update">更新</string>
     <string name="label_auto_check_for_update">自动检查更新</string>
+    <string name="label_auto_check_disabled">已停用</string>
     <string name="label_check_for_update">检查更新</string>
     <string name="label_latest_release">最新版本</string>
     <string name="label_about">关于</string>
     <string name="label_issues">议题</string>
     <string name="label_report_a_bug">报告错误或请求新特性</string>
     <string name="label_version">版本</string>
+    <string name="label_inherited_project">继承项目（上游）</string>
     <!-- Update Worker -->
     <string name="label_no_update">无更新</string>
     <string name="label_has_an_update_1">有更新，但无 APK</string>
@@ -78,5 +82,5 @@
     <string name="label_mic_permission_denied">未授予麦克风权限</string>
     <string name="label_capture_channel">声音发送</string>
     <string name="label_capture_title">正在发送声音</string>
-    <string name="label_capture_text">点击打开 Audio Share</string>
+    <string name="label_capture_text">点击打开 Audio Ring</string>
 </resources>

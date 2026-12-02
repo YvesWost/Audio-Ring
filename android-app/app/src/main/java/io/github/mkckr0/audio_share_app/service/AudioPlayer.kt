@@ -112,7 +112,7 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                 val mediaItem = MediaItem.fromUri("tcp://$endpoint").buildUpon()
                     .setMediaMetadata(
                         MediaMetadata.Builder()
-                            .setTitle("Audio Share")
+                            .setTitle("Audio Ring")
                             .setArtist(endpoint)
                             .setArtworkUri(context.getResourceUri(R.drawable.artwork))
                             .build()
@@ -203,6 +203,14 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
     private var prebufferLimit = 0
     private var writeErrorLogged = false
 
+    // Current inbound format for the visualizer tap (protobuf encoding code).
+    @Volatile
+    private var visEncoding = SoundMeter.ENC_S16
+    @Volatile
+    private var visRate = 0
+    @Volatile
+    private var visChannels = 0
+
     inner class SessionCallback : SessionManager.Callback {
         private val tag = SessionCallback::class.simpleName
 
@@ -212,6 +220,11 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
 
         override suspend fun onPlaybackFormat(format: Client.AudioFormat) {
             releaseTrack()
+
+            visEncoding = format.encodingValue
+            visRate = format.sampleRate
+            visChannels = format.channels
+            SoundMeter.receive.reset()
 
             val encoding = when (format.encoding) {
                 Client.AudioFormat.Encoding.ENCODING_PCM_FLOAT -> AudioFormat.ENCODING_PCM_FLOAT
@@ -348,6 +361,11 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             val track = _audioTrack ?: return
             val bytes = ByteArray(audioData.remaining())
             audioData.get(bytes)
+
+            // Visualizer tap: analyse what is actually being played.
+            if (visRate > 0 && visChannels > 0) {
+                SoundMeter.receive.feed(bytes, bytes.size, visEncoding, visChannels, visRate)
+            }
 
             synchronized(pcmLock) {
                 if (prebuffering) {

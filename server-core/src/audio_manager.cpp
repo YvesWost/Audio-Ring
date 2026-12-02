@@ -1,5 +1,6 @@
 #include "audio_manager.hpp"
 #include "network_manager.hpp"
+#include "sound_meter.hpp"
 
 #include <chrono>
 #include <cstring>
@@ -22,6 +23,7 @@ void audio_manager::start_capture(std::shared_ptr<network_manager> network_manag
     }
     _stopped = false;
     _format_ready = false;
+    sound_meter::instance().capture().reset();
     if (config.source == source_t::tone) {
         _record_thread = std::thread([network_manager = network_manager, self = shared_from_this()] {
             self->do_tone_capture(network_manager);
@@ -157,6 +159,9 @@ void audio_manager::start_playback(int sample_rate, int channels)
         _playback = make_playback_sink();
     }
     _playback->start(endpoint_id, sample_rate, channels);
+    _playback_rate = sample_rate;
+    _playback_channels = channels;
+    sound_meter::instance().playback().reset();
 }
 
 void audio_manager::stop_playback()
@@ -172,6 +177,10 @@ void audio_manager::push_playback_audio(const void* data, size_t size)
     std::lock_guard lk(_playback_mutex);
     if (_recv_dump.is_open()) {
         _recv_dump.write((const char*)data, size);
+    }
+    // Inbound streams are PCM16 only (enforced by network_manager).
+    if (sound_meter::instance().enabled() && _playback_rate > 0 && _playback_channels > 0) {
+        sound_meter::instance().playback().feed(data, size, sound_meter::enc_s16, _playback_channels, _playback_rate);
     }
     if (_playback) {
         _playback->push(data, size);

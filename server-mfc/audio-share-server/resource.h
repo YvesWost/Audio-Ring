@@ -70,6 +70,9 @@
 #define IDC_EDIT_PEER_PORT              1222
 #define IDC_COMBO_SOURCE_TYPE           1223
 #define IDC_CHECK_RECV                  1224
+#define IDC_CHART_CAPTURE               1225
+#define IDC_CHART_PLAYBACK              1226
+#define IDC_MFCLINK2                    1002
 #define ID_APP_SHOW                     32771
 #define ID_START_SERVER                 32772
 
@@ -79,7 +82,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        138
 #define _APS_NEXT_COMMAND_VALUE         32773
-#define _APS_NEXT_CONTROL_VALUE         1225
+#define _APS_NEXT_CONTROL_VALUE         1227
 #define _APS_NEXT_SYMED_VALUE           107
 #endif
 #endif
