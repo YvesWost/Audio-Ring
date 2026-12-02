@@ -9,9 +9,7 @@
     <string name="label_tab_receive">Receive</string>
     <string name="label_connect_hint">Dial the peer listen port and play its audio</string>
     <string name="label_listen_hint">Open a local port and serve receivers; this side only sends</string>
-    <string name="label_session_hint">Listen and receive are mutually exclusive; only one runs at a time</string>
-    <string name="label_listen_blocked">Receiving; listening is unavailable</string>
-    <string name="label_receive_blocked">Listening; receive is unavailable</string>
+    <string name="label_session_hint">Listen and receive are independent; both can run at once toward different peers</string>
     <string name="label_session_running">Session running</string>
     <string name="label_idle">Idle</string>
     <!-- Home Screen -->
@@ -28,8 +26,8 @@
     <string name="label_loudness_enhancer">Loudness Enhancer</string>
     <!-- Settings Screen -->
     <string name="label_auto_start">Auto Start</string>
-    <string name="label_auto_start_when_system_boots">Auto start playback when system boots</string>
-    <string name="label_auto_start_when_app_starts">Auto start playback when app starts</string>
+    <string name="label_auto_start_when_system_boots">Auto start sessions when system boots</string>
+    <string name="label_auto_start_when_app_starts">Auto start sessions when app starts</string>
     <string name="label_ignored">Ignored</string>
     <string name="label_not_ignored">Not ignored</string>
     <string name="label_battery_optimization">Battery optimization</string>

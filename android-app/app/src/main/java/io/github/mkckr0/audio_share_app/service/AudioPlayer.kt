@@ -41,11 +41,8 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures.immediateVoidFuture
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.mkckr0.audio_share_app.R
-import io.github.mkckr0.audio_share_app.model.AppSettingsKeys
 import io.github.mkckr0.audio_share_app.model.AudioConfigKeys
 import io.github.mkckr0.audio_share_app.model.NetworkConfigKeys
-import io.github.mkckr0.audio_share_app.model.SendSource
-import io.github.mkckr0.audio_share_app.model.appSettingsDataStore
 import io.github.mkckr0.audio_share_app.model.audioConfigDataStore
 import io.github.mkckr0.audio_share_app.model.getFloat
 import io.github.mkckr0.audio_share_app.model.getInteger
@@ -102,31 +99,16 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             Log.d(tag, "handleSetPlayWhenReady playWhenReady=$playWhenReady")
             _state = state.buildUpon().setPlayerError(null).build()
             if (playWhenReady) {
+                // The media session drives the receive leg only. The listen
+                // leg has its own switch on the Listen page and keeps running
+                // across play/pause here.
                 val networkConfig = context.networkConfigDataStore.data.first()
-                val mode = networkConfig[stringPreferencesKey(NetworkConfigKeys.MODE)]
-                    ?: SessionManager.MODE_CONNECT
                 val host = networkConfig[stringPreferencesKey(NetworkConfigKeys.HOST)]
                     ?: context.getString(R.string.default_host)
-                // Each role keeps its own port preference: the connect tab
-                // stores the peer port, the listen tab the local one.
-                val portKey = if (mode == SessionManager.MODE_LISTEN) {
-                    NetworkConfigKeys.LISTEN_PORT
-                } else {
-                    NetworkConfigKeys.PORT
-                }
-                val port = networkConfig[intPreferencesKey(portKey)]
+                val port = networkConfig[intPreferencesKey(NetworkConfigKeys.PORT)]
                     ?: context.getInteger(R.integer.default_port)
-                val sendSource = context.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
-                    ?: SendSource.OFF
-                // The receiver never captures: close a leftover capture
-                // service from a previous listen session.
-                if (mode == SessionManager.MODE_CONNECT && CaptureService.isRunning) {
-                    context.startService(Intent(context, CaptureService::class.java).apply {
-                        action = CaptureService.ACTION_STOP
-                    })
-                }
 
-                val endpoint = if (mode == SessionManager.MODE_LISTEN) ":$port" else "$host:$port"
+                val endpoint = "$host:$port"
                 val mediaItem = MediaItem.fromUri("tcp://$endpoint").buildUpon()
                     .setMediaMetadata(
                         MediaMetadata.Builder()
@@ -150,15 +132,13 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                     .setPlayWhenReady(true, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                     .build()
 
-                SessionManager.start(
+                SessionManager.startConnect(
                     context = context,
                     config = SessionManager.Config(
-                        mode = mode,
+                        mode = SessionManager.MODE_CONNECT,
                         host = host,
                         port = port,
-                        // Exclusive roles: only the listener captures; the
-                        // receiver plays and keeps its microphone closed.
-                        sendEnabled = mode == SessionManager.MODE_LISTEN && sendSource != SendSource.OFF,
+                        sendEnabled = false,
                     ),
                     callback = SessionCallback(),
                 )
@@ -166,7 +146,7 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
                 _state = state.buildUpon()
                     .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                     .build()
-                SessionManager.stop()
+                SessionManager.stopConnect()
                 releaseTrack()
                 message = context.getString(R.string.label_paused)
             }
@@ -180,6 +160,10 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .build()
         SessionManager.stop()
+        // Capture only serves the listen leg; nothing left to send.
+        context.startService(Intent(context, CaptureService::class.java).apply {
+            action = CaptureService.ACTION_STOP
+        })
         releaseTrack()
         message = context.getString(R.string.label_stopped)
         return immediateVoidFuture()

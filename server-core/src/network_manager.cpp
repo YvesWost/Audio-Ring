@@ -192,37 +192,58 @@ void network_manager::start_common(const run_config& config)
     _running = true;
 }
 
+void network_manager::setup_listen(const std::string& host, uint16_t port)
+{
+    ip::tcp::endpoint endpoint { ip::make_address(host), port };
+
+    ip::tcp::acceptor acceptor(*_ioc, endpoint.protocol());
+    acceptor.set_option(ip::tcp::acceptor::reuse_address(true));
+    acceptor.bind(endpoint);
+    acceptor.listen();
+
+    asio::co_spawn(*_ioc, accept_tcp_loop(std::move(acceptor)), asio::detached);
+    spdlog::info("tcp listen success on {}", endpoint);
+}
+
+void network_manager::setup_udp_listen(const std::string& host, uint16_t port)
+{
+    ip::udp::endpoint endpoint { ip::make_address(host), port };
+    _udp_socket = std::make_unique<udp_socket>(*_ioc, endpoint.protocol());
+    _udp_socket->bind(endpoint);
+    _local_udp_port = _udp_socket->local_endpoint().port();
+    asio::co_spawn(*_ioc, udp_recv_loop(), asio::detached);
+    spdlog::info("udp listen success on {}", endpoint);
+}
+
+void network_manager::setup_udp_ephemeral()
+{
+    // The dialer binds an ephemeral UDP port; the listener learns it from
+    // STREAM_SETUP. No inbound firewall rule is needed on this side.
+    _udp_socket = std::make_unique<udp_socket>(*_ioc, ip::udp::v4());
+    _udp_socket->bind(ip::udp::endpoint(ip::udp::v4(), 0));
+    _local_udp_port = _udp_socket->local_endpoint().port();
+    asio::co_spawn(*_ioc, udp_recv_loop(), asio::detached);
+    spdlog::info("udp bound on ephemeral port {}", _local_udp_port);
+}
+
+void network_manager::launch_thread()
+{
+    _net_thread = std::thread([self = shared_from_this()] {
+        self->_ioc->run();
+    });
+    spdlog::info("udp mtu: {}, max audio payload: {} bytes", _config.mtu, _config.mtu - 20 - 8);
+}
+
 void network_manager::start_listen(const std::string& host, uint16_t port, const run_config& config)
 {
     start_common(config);
     _dialer = false;
+    _listening = true;
 
-    {
-        ip::tcp::endpoint endpoint { ip::make_address(host), port };
+    setup_listen(host, port);
+    setup_udp_listen(host, port);
+    launch_thread();
 
-        ip::tcp::acceptor acceptor(*_ioc, endpoint.protocol());
-        acceptor.set_option(ip::tcp::acceptor::reuse_address(true));
-        acceptor.bind(endpoint);
-        acceptor.listen();
-
-        asio::co_spawn(*_ioc, accept_tcp_loop(std::move(acceptor)), asio::detached);
-        spdlog::info("tcp listen success on {}", endpoint);
-    }
-
-    {
-        ip::udp::endpoint endpoint { ip::make_address(host), port };
-        _udp_socket = std::make_unique<udp_socket>(*_ioc, endpoint.protocol());
-        _udp_socket->bind(endpoint);
-        _local_udp_port = _udp_socket->local_endpoint().port();
-        asio::co_spawn(*_ioc, udp_recv_loop(), asio::detached);
-        spdlog::info("udp listen success on {}", endpoint);
-    }
-
-    _net_thread = std::thread([self = shared_from_this()] {
-        self->_ioc->run();
-    });
-
-    spdlog::info("udp mtu: {}, max audio payload: {} bytes", _config.mtu, _config.mtu - 20 - 8);
     spdlog::info("peer listening started (capture starts when a receiver attaches)");
 }
 
@@ -230,25 +251,32 @@ void network_manager::start_connect(const std::string& host, uint16_t port, cons
 {
     start_common(config);
     _dialer = true;
+    _listening = false;
 
-    {
-        // The dialer binds an ephemeral UDP port; the listener learns it from
-        // STREAM_SETUP. No inbound firewall rule is needed on this side.
-        _udp_socket = std::make_unique<udp_socket>(*_ioc, ip::udp::v4());
-        _udp_socket->bind(ip::udp::endpoint(ip::udp::v4(), 0));
-        _local_udp_port = _udp_socket->local_endpoint().port();
-        asio::co_spawn(*_ioc, udp_recv_loop(), asio::detached);
-        spdlog::info("udp bound on ephemeral port {}", _local_udp_port);
-    }
-
+    setup_udp_ephemeral();
     asio::co_spawn(*_ioc, connect_loop(host, port), asio::detached);
+    launch_thread();
 
-    _net_thread = std::thread([self = shared_from_this()] {
-        self->_ioc->run();
-    });
-
-    spdlog::info("udp mtu: {}, max audio payload: {} bytes", _config.mtu, _config.mtu - 20 - 8);
     spdlog::info("peer dialing {}:{} (auto reconnect with backoff)", host, port);
+}
+
+void network_manager::start_dual(const std::string& listen_host, uint16_t listen_port,
+                                 const std::string& connect_host, uint16_t connect_port,
+                                 const run_config& config)
+{
+    start_common(config);
+    _dialer = true;
+    _listening = true;
+
+    setup_listen(listen_host, listen_port);
+    // Both legs share the UDP socket bound to the listen port; the dial leg
+    // advertises it in STREAM_SETUP so the remote listener can reach us.
+    setup_udp_listen(listen_host, listen_port);
+    asio::co_spawn(*_ioc, connect_loop(connect_host, connect_port), asio::detached);
+    launch_thread();
+
+    spdlog::info("peer dual mode: listening on {}:{}, dialing {}:{} (auto reconnect)",
+                 listen_host, listen_port, connect_host, connect_port);
 }
 
 void network_manager::stop()
@@ -265,6 +293,8 @@ void network_manager::stop()
     _playback_owner = nullptr;
     _sessions.clear();
     _session_count = 0;
+    _dialer = false;
+    _listening = false;
     _udp_socket = nullptr;
     _ioc = nullptr;
     spdlog::info("peer stopped");
@@ -662,6 +692,18 @@ asio::awaitable<void> network_manager::read_loop(std::shared_ptr<peer_session> s
             }
             _playback_owner = session;
             session->recv_active = true;
+            // Best-effort feedback hint: capturing system audio while playing
+            // received audio into the same render device forms a loop. Only a
+            // warning; the user decides whether to mute one side.
+            if (_capture_running && _config.capture.source == audio_manager::source_t::loopback) {
+                auto play_id = _audio_manager->playback_endpoint_id();
+                bool same_device = play_id.empty() || play_id == "default"
+                    || play_id == _config.capture.endpoint_id;
+                if (same_device) {
+                    spdlog::warn("loopback capture and playback share the render device; "
+                                 "a feedback loop (howling) is possible, mute one side if it happens");
+                }
+            }
             spdlog::info("inbound stream {} started: {} Hz, {} ch, from {}", body.stream_id, format.sample_rate(), format.channels(), peer->remote_endpoint());
         } else if (cmd == cmd_t::cmd_stream_stop) {
             stream_id_body body {};
@@ -775,13 +817,25 @@ asio::awaitable<void> network_manager::udp_recv_loop()
 {
     std::array<uint8_t, 65536> buffer {};
     bool first_audio_logged = false;
+    int recv_errors = 0;
     while (true) {
         ip::udp::endpoint from;
         auto [ec, size] = co_await _udp_socket->async_receive_from(asio::buffer(buffer), from);
         if (ec) {
-            spdlog::info("{} {}", __func__, ec);
-            co_return;
+            if (ec == asio::error::operation_aborted) {
+                co_return; // socket closed by stop()
+            }
+            // A peer that just went away can bounce ICMP port unreachable back
+            // into this receive call (Windows reports it as ECONNREFUSED, or a
+            // reset it inherits from the last send). One dead target in dual
+            // mode must not kill the shared socket, but a stale endpoint can
+            // repeat this many times per second, so only spot-log it.
+            if (++recv_errors == 1 || recv_errors % 60 == 0) {
+                spdlog::warn("{} {} ({} so far)", __func__, ec.message(), recv_errors);
+            }
+            continue;
         }
+        recv_errors = 0;
         if (size < sizeof(udp_header)) {
             continue; // no legacy 4 byte bind packet exists in v2
         }

@@ -9,9 +9,7 @@
     <string name="label_tab_receive">接收</string>
     <string name="label_connect_hint">主动连接对端的监听端口，接收并播放对端声音</string>
     <string name="label_listen_hint">开放本机端口服务接收端，本端只发送不播放</string>
-    <string name="label_session_hint">监听与接收互斥，同一时间只能运行一种</string>
-    <string name="label_listen_blocked">正在接收，监听暂不可用</string>
-    <string name="label_receive_blocked">正在监听，接收暂不可用</string>
+    <string name="label_session_hint">监听与接收相互独立，可同时连接不同的对端</string>
     <string name="label_session_running">会话运行中</string>
     <string name="label_idle">空闲</string>
     <!-- Home Screen -->
@@ -28,8 +26,8 @@
     <string name="label_loudness_enhancer">响度增强器</string>
     <!-- Settings Screen -->
     <string name="label_auto_start">自动开始</string>
-    <string name="label_auto_start_when_system_boots">当系统启动时自动播放</string>
-    <string name="label_auto_start_when_app_starts">当应用启动时自动播放</string>
+    <string name="label_auto_start_when_system_boots">当系统启动时自动开始会话</string>
+    <string name="label_auto_start_when_app_starts">当应用启动时自动开始会话</string>
     <string name="label_ignored">已忽略</string>
     <string name="label_not_ignored">未忽略</string>
     <string name="label_battery_optimization">电池优化</string>

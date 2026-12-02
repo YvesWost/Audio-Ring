@@ -17,13 +17,14 @@
 package io.github.mkckr0.audio_share_app.model
 
 object NetworkConfigKeys {
-    // "connect" (dial a peer) or "listen" (accept peers); see SessionManager.
-    const val MODE = "mode"
-    // Connect tab: peer address we dial.
+    // Receive page: peer address we dial.
     const val HOST = "host"
     const val PORT = "port"
-    // Listen tab keeps its own local port, so both roles stay independent.
+    // Listen page keeps its own local port, so both roles stay independent.
     const val LISTEN_PORT = "listen_port"
+    // Last switch states, restored by boot / app-start auto start.
+    const val LISTEN_ENABLED = "listen_enabled"
+    const val CONNECT_ENABLED = "connect_enabled"
 }
 
 object AudioConfigKeys {

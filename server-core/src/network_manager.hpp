@@ -34,6 +34,8 @@
 //
 // start_listen(): bind TCP+UDP on host:port, accept any number of peers.
 // start_connect(): dial host:port with exponential backoff, one session.
+// start_dual(): both legs at once, one listener socket plus one dialer
+// session toward a different endpoint, sharing a single UDP socket.
 // After the HELLO handshake both roles run the same session state machine:
 // each end may capture+send and receive+play, independently per direction.
 class network_manager : public std::enable_shared_from_this<network_manager>
@@ -85,18 +87,29 @@ private:
 public:
     void start_listen(const std::string& host, uint16_t port, const run_config& config);
     void start_connect(const std::string& host, uint16_t port, const run_config& config);
+    // Listen on one endpoint and dial another at the same time. The dial leg
+    // reuses the listener's UDP socket (bound to the listen port), so peers on
+    // both legs learn a reachable UDP endpoint from STREAM_SETUP.
+    void start_dual(const std::string& listen_host, uint16_t listen_port,
+                    const std::string& connect_host, uint16_t connect_port,
+                    const run_config& config);
     void stop();
     void wait();
     bool is_running() const;
 
-    // UI helpers: number of ready sessions, and whether this end dials.
+    // UI helpers: number of ready sessions, and which legs are active.
     int session_count() const { return _session_count; }
     bool is_dialer() const { return _dialer; }
+    bool is_listener() const { return _listening; }
 
     uint32_t local_caps() const;
 
 private:
     void start_common(const run_config& config);
+    void setup_listen(const std::string& host, uint16_t port);
+    void setup_udp_listen(const std::string& host, uint16_t port);
+    void setup_udp_ephemeral();
+    void launch_thread();
     asio::awaitable<void> accept_tcp_loop(tcp_acceptor acceptor);
     asio::awaitable<void> connect_loop(std::string host, uint16_t port);
     asio::awaitable<void> session_loop(std::shared_ptr<tcp_socket> peer, uint16_t role);
@@ -134,6 +147,7 @@ private:
     std::atomic_bool _running { false };
     std::atomic_int _session_count { 0 };
     bool _dialer = false;
+    bool _listening = false;
     run_config _config;
     int32_t _next_recv_id = 0; // unique across sessions on this UDP socket
     constexpr static auto _heartbeat_timeout = std::chrono::seconds(6);

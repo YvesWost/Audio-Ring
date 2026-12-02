@@ -120,9 +120,19 @@ public:
 
     // Playback direction (peer -> this device).
     struct playback_config {
-        std::string endpoint_id; // empty or "default" means the default device
+        // Empty or "default" means the default device. The special id
+        // "virtual-mic" resolves to an installed virtual audio cable's render
+        // input (VB-CABLE "CABLE Input", VoiceMeeter, VAC ...); audio written
+        // there comes back out of the cable's recording endpoint, so other
+        // applications see the peer's stream as a microphone.
+        std::string endpoint_id;
     };
     void set_playback_config(const playback_config& config);
+    std::string playback_endpoint_id() const;
+
+    // Render endpoint id of the first installed virtual audio cable, or an
+    // empty string when none is present. Windows only; Linux returns empty.
+    static std::string find_virtual_mic_endpoint();
     void start_playback(int sample_rate, int channels);
     void stop_playback();
     void push_playback_audio(const void* data, size_t size);

@@ -23,6 +23,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.mkckr0.audio_share_app.R
@@ -42,6 +45,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -65,14 +69,16 @@ import kotlin.concurrent.thread
 import kotlin.math.min
 
 /**
- * Owns the peer session(s) for the whole app.
+ * Owns the peer sessions for the whole app.
  *
- * - connect mode: one dialer session with exponential backoff reconnect.
- * - listen mode: TCP accept loop, one session per peer, downlink fan-out.
+ * Two independent legs can run at the same time toward different endpoints:
+ * - listen leg: TCP accept loop, one session per peer, downlink fan-out.
+ * - connect leg: one dialer session with exponential backoff reconnect.
  *
- * Roles are exclusive: the listener captures and fans audio out but never
- * plays, the dialer (receiver) plays but never captures. This keeps the
- * microphone from being echoed back through the local speaker.
+ * Directions stay leg-exclusive: the listener captures and fans audio out but
+ * never plays, the dialer (receiver) plays but never captures. This keeps the
+ * microphone from being echoed back through the local speaker while still
+ * allowing both roles toward different peers at once.
  */
 object SessionManager {
 
@@ -96,26 +102,59 @@ object SessionManager {
         suspend fun onAudioData(data: ByteBuffer)
     }
 
-    @Volatile
-    var isRunning = false
+    /** One role instance: own scope, sockets and session list. */
+    private class Leg(var cfg: Config) {
+        val scope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + CoroutineName("Session-${cfg.mode}") +
+                CoroutineExceptionHandler { _, cause ->
+                    Log.d(tag, cause.stackTraceToString())
+                }
+        )
+        val selector = SelectorManager(Dispatchers.IO)
+        val sessions = CopyOnWriteArrayList<PeerSession>()
+
+        @Volatile
+        var running = false
+        var serverSocket: ServerSocket? = null
+        var udp: DatagramSocket? = null
+        var udpThread: Thread? = null
+    }
+
+    private var listenLeg: Leg? = null
+    private var connectLeg: Leg? = null
+
+    // Observable leg state for the Compose pages.
+    var listenRunning by mutableStateOf(false)
         private set
+    var connectRunning by mutableStateOf(false)
+        private set
+
+    val isRunning: Boolean get() = listenLeg != null || connectLeg != null
 
     @Volatile
     var captureActive = false
         private set
 
     private var appContext: Context? = null
-    private var scope: CoroutineScope? = null
-    private var selectorManager: SelectorManager? = null
-    private var serverSocket: ServerSocket? = null
-    private var udp: DatagramSocket? = null
-    private var udpThread: Thread? = null
 
     @Volatile
-    private var config: Config? = null
     private var callback: Callback? = null
 
-    private val sessions = CopyOnWriteArrayList<PeerSession>()
+    /** Status-only fallback so a leg started outside the media session still reports. */
+    private val statusCallback = object : Callback {
+        override suspend fun onStatus(message: String) {
+            AudioPlayer.message = message
+        }
+
+        override suspend fun onPlaybackFormat(format: Client.AudioFormat) {}
+        override suspend fun onPlaybackStarted() {}
+        override suspend fun onPlaybackStopped() {}
+        override suspend fun onAudioData(data: ByteBuffer) {}
+    }
+
+    // UI marshalling that survives individual leg cancellation.
+    private val mainScope = MainScope()
+
     private val nextRecvId = AtomicInteger(1)
 
     @Volatile
@@ -129,117 +168,146 @@ object SessionManager {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val audioDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-    val sessionCount: Int get() = sessions.size
+    val sessionCount: Int
+        get() = (listenLeg?.sessions?.size ?: 0) + (connectLeg?.sessions?.size ?: 0)
 
-    /** Role of the running session, or null when idle. */
-    val activeMode: String? get() = if (isRunning) config?.mode else null
+    fun start(context: Context, config: Config, callback: Callback? = null) {
+        startLeg(context, config, callback)
+    }
 
-    fun start(context: Context, config: Config, callback: Callback) {
-        stop()
+    fun startListen(context: Context, config: Config, callback: Callback? = null) {
+        startLeg(context, config.copy(mode = MODE_LISTEN), callback)
+    }
+
+    fun startConnect(context: Context, config: Config, callback: Callback? = null) {
+        startLeg(context, config.copy(mode = MODE_CONNECT, sendEnabled = false), callback)
+    }
+
+    private fun startLeg(context: Context, config: Config, cb: Callback?) {
+        stopLeg(config.mode) // restart only this leg
         Log.d(tag, "start mode=${config.mode} host=${config.host} port=${config.port} send=${config.sendEnabled}")
 
         val ctx = context.applicationContext
         appContext = ctx
-        this.config = config
-        this.callback = callback
+        callback = cb ?: callback ?: statusCallback
 
-        val newScope = CoroutineScope(
-            SupervisorJob() + Dispatchers.IO + CoroutineName("SessionManager") +
-                CoroutineExceptionHandler { _, cause ->
-                    Log.d(tag, cause.stackTraceToString())
-                }
-        )
-        scope = newScope
-        val selector = SelectorManager(Dispatchers.IO)
-        selectorManager = selector
-
+        val leg = Leg(config)
         try {
-            udp = if (config.mode == MODE_LISTEN) {
+            leg.udp = if (config.mode == MODE_LISTEN) {
                 DatagramSocket(config.port)
             } else {
                 DatagramSocket()
             }
         } catch (e: Exception) {
             Log.d(tag, "bind udp failed: ${e.message}")
-            val cb = callback
-            newScope.launch(Dispatchers.Main) {
-                try {
-                    cb.onStatus("bind udp :${config.port} failed: ${e.message}")
-                } catch (_: Exception) {
-                }
-            }
-            newScope.cancel()
-            selector.close()
-            selectorManager = null
-            scope = null
+            statusMessage("bind udp :${config.port} failed: ${e.message}")
+            leg.scope.cancel()
+            leg.selector.close()
             return
         }
-        isRunning = true
-        udpThread = thread(name = "SessionUdpRecv") { udpRecvLoop(ctx, config) }
 
-        acquireLocks(ctx)
+        if (listenLeg == null && connectLeg == null) {
+            acquireLocks(ctx)
+        }
+        leg.running = true
+        if (config.mode == MODE_LISTEN) {
+            listenLeg = leg
+            listenRunning = true
+        } else {
+            connectLeg = leg
+            connectRunning = true
+        }
+        leg.udpThread = thread(name = "SessionUdpRecv-${config.mode}") { udpRecvLoop(leg) }
 
         if (config.mode == MODE_LISTEN) {
-            newScope.launch { listenLoop(config) }
+            leg.scope.launch { listenLoop(leg) }
+            maybeAutoStartCapture(ctx, config)
         } else {
-            newScope.launch { dialLoop(config) }
+            leg.scope.launch { dialLoop(leg) }
         }
-        status(config.mode)
-        maybeAutoStartCapture(ctx, config)
+        status()
+    }
+
+    fun stopListen() {
+        stopLeg(MODE_LISTEN)
+    }
+
+    fun stopConnect() {
+        stopLeg(MODE_CONNECT)
     }
 
     fun stop() {
-        if (!isRunning && scope == null) {
+        stopLeg(MODE_LISTEN)
+        stopLeg(MODE_CONNECT)
+    }
+
+    private fun stopLeg(mode: String) {
+        val leg = if (mode == MODE_LISTEN) listenLeg else connectLeg
+        if (mode == MODE_LISTEN) {
+            listenLeg = null
+            listenRunning = false
+        } else {
+            connectLeg = null
+            connectRunning = false
+        }
+        if (leg == null) {
             return
         }
-        Log.d(tag, "stop")
-        isRunning = false
-        scope?.cancel()
-        scope = null
+        Log.d(tag, "stop $mode")
+        leg.running = false
+        leg.scope.cancel()
         try {
-            serverSocket?.close()
+            leg.serverSocket?.close()
         } catch (_: Exception) {
         }
-        serverSocket = null
-        selectorManager?.close()
-        selectorManager = null
+        leg.serverSocket = null
+        leg.selector.close()
         try {
-            udp?.close()
+            leg.udp?.close()
         } catch (_: Exception) {
         }
-        udp = null
-        udpThread?.join(500)
-        udpThread = null
-        sessions.forEach { it.closeTcp() }
-        sessions.clear()
-        playbackOwner = null
-        releaseLocks()
+        leg.udp = null
+        leg.udpThread?.join(500)
+        leg.udpThread = null
+        leg.sessions.forEach { it.closeTcp() }
+        leg.sessions.clear()
+        if (playbackOwner?.leg === leg) {
+            playbackOwner = null
+            mainScope.launch {
+                try {
+                    callback?.onPlaybackStopped()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (listenLeg == null && connectLeg == null) {
+            releaseLocks()
+        }
+        status()
     }
 
     /**
      * Called by CaptureService when the microphone / internal capture starts
-     * or stops. Turning capture on re-handshakes so the peer asks for our
-     * audio again; turning it off stops the outbound streams in place.
+     * or stops. Turning capture on re-handshakes the listen leg so the peer
+     * asks for our audio again; turning it off stops the outbound streams in
+     * place. The connect leg is never touched.
      */
     fun setCaptureActive(active: Boolean) {
         captureActive = active
-        val cfg = config ?: return
-        if (!isRunning) {
-            return
-        }
+        val leg = listenLeg ?: return
+        val cfg = leg.cfg
         if (active) {
-            val hasUplink = sessions.any { it.sendId != 0 }
+            val hasUplink = leg.sessions.any { it.sendId != 0 }
             if (!cfg.sendEnabled || !hasUplink) {
                 val ctx = appContext ?: return
-                val cb = callback ?: return
-                start(ctx, cfg.copy(sendEnabled = true), cb)
+                startLeg(ctx, cfg.copy(sendEnabled = true), null)
             }
         } else {
             if (cfg.sendEnabled) {
-                config = cfg.copy(sendEnabled = false)
-                sessions.forEach { s ->
+                leg.cfg = cfg.copy(sendEnabled = false)
+                leg.sessions.forEach { s ->
                     if (s.sendId != 0) {
-                        scope?.launch { s.stopUplink() }
+                        leg.scope.launch { s.stopUplink() }
                     }
                 }
             }
@@ -248,12 +316,10 @@ object SessionManager {
 
     /** Feed captured PCM (stereo 16 bit 48 kHz) to every accepted uplink. */
     fun sendPcm(pcm: ByteArray) {
-        if (!isRunning) {
-            return
-        }
-        val socket = udp ?: return
+        val leg = listenLeg ?: return
+        val socket = leg.udp ?: return
         synchronized(sendLock) {
-            for (s in sessions) {
+            for (s in leg.sessions) {
                 if (!s.sendActive) {
                     continue
                 }
@@ -295,58 +361,56 @@ object SessionManager {
         .setSampleRate(48000)
         .build()
 
-    private suspend fun listenLoop(cfg: Config) {
-        val selector = selectorManager ?: return
-        val sc = scope ?: return
-        while (isRunning) {
+    private suspend fun listenLoop(leg: Leg) {
+        val cfg = leg.cfg
+        while (leg.running) {
             try {
-                val server = aSocket(selector).tcp()
+                val server = aSocket(leg.selector).tcp()
                     .bind(io.ktor.network.sockets.InetSocketAddress("0.0.0.0", cfg.port))
-                serverSocket = server
+                leg.serverSocket = server
                 Log.d(tag, "listening on :${cfg.port}")
-                status(cfg.mode)
-                while (isRunning) {
+                status()
+                while (leg.running) {
                     val socket = server.accept()
-                    sc.launch {
-                        PeerSession(socket, PeerProtocol.ROLE_LISTENER, cfg).run()
+                    leg.scope.launch {
+                        PeerSession(socket, PeerProtocol.ROLE_LISTENER, leg).run()
                     }
                 }
             } catch (e: Exception) {
-                if (!isRunning) {
+                if (!leg.running) {
                     break
                 }
                 Log.d(tag, "listen failed: ${e.message}")
                 statusMessage("listen :${cfg.port} failed: ${e.message}, retry in 5s")
                 try {
-                    serverSocket?.close()
+                    leg.serverSocket?.close()
                 } catch (_: Exception) {
                 }
-                serverSocket = null
+                leg.serverSocket = null
                 delay(5000)
             }
         }
     }
 
-    private suspend fun dialLoop(cfg: Config) {
-        val selector = selectorManager ?: return
-        val sc = scope ?: return
+    private suspend fun dialLoop(leg: Leg) {
+        val cfg = leg.cfg
         var backoff = 1
-        while (isRunning) {
+        while (leg.running) {
             val began = SystemClock.elapsedRealtime()
-            status(cfg.mode)
+            status()
             try {
                 val socket = withTimeout(3000) {
-                    aSocket(selector).tcp().connect(cfg.host, cfg.port)
+                    aSocket(leg.selector).tcp().connect(cfg.host, cfg.port)
                 }
-                PeerSession(socket, PeerProtocol.ROLE_DIALER, cfg).run()
+                PeerSession(socket, PeerProtocol.ROLE_DIALER, leg).run()
             } catch (e: Exception) {
-                if (!isRunning) {
+                if (!leg.running) {
                     break
                 }
                 Log.d(tag, "connect failed: ${e.message}")
                 statusMessage("${e.message ?: "connect failed"}, retry in ${backoff}s")
             }
-            if (!isRunning) {
+            if (!leg.running) {
                 break
             }
             if (SystemClock.elapsedRealtime() - began > 30000) {
@@ -357,13 +421,12 @@ object SessionManager {
         }
     }
 
-    private fun udpRecvLoop(ctx: Context, cfg: Config) {
+    private fun udpRecvLoop(leg: Leg) {
         val buffer = ByteArray(65536)
         val packet = DatagramPacket(buffer, buffer.size)
-        val sc = scope ?: return
-        while (isRunning) {
+        while (leg.running) {
             try {
-                udp?.receive(packet) ?: break
+                leg.udp?.receive(packet) ?: break
             } catch (e: Exception) {
                 break
             }
@@ -377,11 +440,11 @@ object SessionManager {
             // the id we allocated. Matching both ids at once could cross-wire
             // two streams whose counters happen to line up.
             val session = if (packet.length == PeerProtocol.UDP_HEADER_SIZE) {
-                sessions.find { it.sendId == id && id != 0 && it.sendActive }
-                    ?: sessions.find { it.recvId == id && id != 0 }
+                leg.sessions.find { it.sendId == id && id != 0 && it.sendActive }
+                    ?: leg.sessions.find { it.recvId == id && id != 0 }
             } else {
-                sessions.find { it.recvId == id && id != 0 }
-                    ?: sessions.find { it.sendId == id && id != 0 && it.sendActive }
+                leg.sessions.find { it.recvId == id && id != 0 }
+                    ?: leg.sessions.find { it.sendId == id && id != 0 && it.sendActive }
             } ?: continue
             session.lastRx = SystemClock.elapsedRealtime()
             // Follow NAT rebinds: the peer's audio source address is authoritative.
@@ -398,7 +461,7 @@ object SessionManager {
             val payload = ByteBuffer.wrap(buffer.copyOfRange(PeerProtocol.UDP_HEADER_SIZE, packet.length))
                 .order(ByteOrder.LITTLE_ENDIAN)
             val cb = callback ?: continue
-            sc.launch(audioDispatcher) {
+            leg.scope.launch(audioDispatcher) {
                 try {
                     cb.onAudioData(payload)
                 } catch (e: Exception) {
@@ -409,27 +472,33 @@ object SessionManager {
         Log.d(tag, "udp recv loop ended")
     }
 
-    private fun status(mode: String) {
+    private fun status() {
         val ctx = appContext ?: return
-        val cfg = config ?: return
-        val n = sessions.size
-        // The listener has no peer address to show, only the local port it opened.
-        val endpoint = if (mode == MODE_LISTEN) {
-            ctx.getString(R.string.label_port) + " " + cfg.port
-        } else {
-            "${cfg.host}:${cfg.port}"
+        val l = listenLeg
+        val c = connectLeg
+        if (l == null && c == null) {
+            statusMessage(ctx.getString(R.string.label_stopped))
+            return
         }
-        val text = when {
-            n > 0 -> ctx.getString(R.string.label_connected_n, n) + " · " + endpoint
-            mode == MODE_LISTEN -> ctx.getString(R.string.label_listening) + " · " + endpoint
-            else -> ctx.getString(R.string.label_connecting) + " " + endpoint
+        val parts = mutableListOf<String>()
+        l?.let {
+            val endpoint = ctx.getString(R.string.label_port) + " " + it.cfg.port
+            val n = it.sessions.size
+            parts += if (n > 0) ctx.getString(R.string.label_connected_n, n) + " · " + endpoint
+            else ctx.getString(R.string.label_listening) + " · " + endpoint
         }
-        statusMessage(text)
+        c?.let {
+            val endpoint = "${it.cfg.host}:${it.cfg.port}"
+            val n = it.sessions.size
+            parts += if (n > 0) ctx.getString(R.string.label_connected_n, n) + " · " + endpoint
+            else ctx.getString(R.string.label_connecting) + " " + endpoint
+        }
+        statusMessage(parts.joinToString(" | "))
     }
 
     private fun statusMessage(text: String) {
         val cb = callback ?: return
-        scope?.launch(Dispatchers.Main) {
+        mainScope.launch {
             try {
                 cb.onStatus(text)
             } catch (_: Exception) {
@@ -508,7 +577,7 @@ object SessionManager {
         if (!cfg.sendEnabled || CaptureService.isRunning) {
             return
         }
-        scope?.launch {
+        mainScope.launch {
             try {
                 val source = ctx.appSettingsDataStore.data.first()[stringPreferencesKey(AppSettingsKeys.SEND_SOURCE)]
                 if (source == SendSource.MIC) {
@@ -552,7 +621,8 @@ object SessionManager {
      * forbids `inner` inside an object), so every shared field is reached
      * through the SessionManager singleton.
      */
-    private class PeerSession(val tcp: Socket, val role: Int, val cfg: Config) {
+    private class PeerSession(val tcp: Socket, val role: Int, val leg: Leg) {
+        private val cfg: Config get() = leg.cfg
         private val read = tcp.openReadChannel()
         private val write = tcp.openWriteChannel()
         private val writeMutex = Mutex()
@@ -613,8 +683,8 @@ object SessionManager {
                 // The listener binds UDP on the same port as TCP.
                 peerUdp = remote
             }
-            SessionManager.sessions.add(this)
-            SessionManager.status(cfg.mode)
+            leg.sessions.add(this)
+            SessionManager.status()
 
             // Only the receiver asks for inbound audio. The listener never
             // plays: requesting the peer's microphone here would echo the
@@ -630,7 +700,7 @@ object SessionManager {
                 }
             }
 
-            val heartbeat = SessionManager.scope?.launch { heartbeatLoop() }
+            val heartbeat = leg.scope.launch { heartbeatLoop() }
             try {
                 readLoop()
             } catch (e: Exception) {
@@ -643,7 +713,7 @@ object SessionManager {
 
         suspend fun requestInbound() {
             recvId = SessionManager.nextRecvId.getAndIncrement()
-            val port = SessionManager.udp?.localPort ?: 0
+            val port = leg.udp?.localPort ?: 0
             val clientIp = SessionManager.localIpv4Toward(remote)
             writeMutex.withLock {
                 write.writeStreamSetup(
@@ -822,7 +892,7 @@ object SessionManager {
         }
 
         private fun sendPing() {
-            val socket = SessionManager.udp ?: return
+            val socket = leg.udp ?: return
             val addr = peerUdp ?: return
             val id = if (sendId != 0) sendId else recvId
             if (id == 0) {
@@ -856,7 +926,7 @@ object SessionManager {
         }
 
         private fun close() {
-            if (!SessionManager.sessions.remove(this)) {
+            if (!leg.sessions.remove(this)) {
                 return
             }
             Log.d(SessionManager.tag, "close $remote")
@@ -864,7 +934,7 @@ object SessionManager {
             recvActive = false
             if (wasPlaybackOwner) {
                 SessionManager.playbackOwner = null
-                SessionManager.scope?.launch(Dispatchers.Main) {
+                SessionManager.mainScope.launch {
                     try {
                         SessionManager.callback?.onPlaybackStopped()
                     } catch (_: Exception) {
@@ -874,7 +944,7 @@ object SessionManager {
             sendId = 0
             sendActive = false
             closeTcp()
-            SessionManager.status(cfg.mode)
+            SessionManager.status()
         }
     }
 }

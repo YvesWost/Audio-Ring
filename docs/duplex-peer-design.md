@@ -96,3 +96,23 @@
 3. 1 监听 + 2 连接：两拨号端都收到下行；第二路上行被 reason=2(BUSY)
    拒绝且不影响其下行。
 4. 最后一个接收端断开后监听端自动停采集；连接建立前不采集。
+
+## 8. 增补：角色并行与虚拟麦克风（0.5.0 后续）
+
+- 角色不再互斥。一个设备可以同时在角色层监听一个端点、连接另一个端点：
+  - server-core：`network_manager::start_dual(listen_host, listen_port,
+    connect_host, connect_port, config)`，拨出腿复用监听 UDP 端口，
+    STREAM_SETUP 里通告的即该端口；`is_listener()` / `is_dialer()` 可同时为真。
+  - CLI：`--listen` 与 `--connect` 可同时给出，去掉互斥校验。
+  - MFC：模式单选改为两个独立复选框，`Network\listen|connect` 取代
+    `Network\mode`（旧键自动迁移）；状态栏合并显示两条腿。
+  - Android：`SessionManager` 拆成 listenLeg / connectLeg 两个独立实例
+    （各自 scope、socket、会话表），页面拆为 监听 / 接收 / 设置 三页，
+    两个开关互不影响；媒体会话只驱动接收腿，采集服务只喂监听腿。
+- 防啸叫不强制拦截：监听腿依旧只发不播、接收腿只播不发（结构性防回环）；
+  server-core 在 loopback 采集与播放共用同一渲染设备时仅打 warning。
+- 虚拟麦克风：Windows 接收端可把收到的音频渲染进已安装的虚拟声卡
+  （VB-CABLE / VoiceMeeter / VAC），其他软件在其录音端点（如 CABLE Output）
+  上以麦克风形式读到对端声音。播放端点特殊值 `virtual-mic` 自动匹配第一块
+  虚拟声卡；GUI 播放列表新增“虚拟麦克风（虚拟声卡）”项，未装驱动时启动即
+  提示安装指引。详见 `docs/virtual-mic.md`。

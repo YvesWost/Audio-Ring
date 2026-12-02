@@ -78,12 +78,12 @@ as-cmd [选项]
 | `--encoding <enc>` | 采集编码：`default`/`f32`/`s8`/`s16`/`s24`/`s32` | `default`（16 bit PCM） |
 | `--channels <n>` | 声道数，0 = 跟随设备 | `0` |
 | `--sample-rate <hz>` | 采样率，0 = 跟随设备 | `0` |
-| `--playback-endpoint <id>` | 播放收到音频用的输出设备，空 = 默认 | 空 |
+| `--playback-endpoint <id>` | 播放收到音频用的输出设备，空 = 默认；`virtual-mic` = 自动匹配已安装的虚拟声卡（VB-CABLE 等），把收到的声音变成其他软件可见的麦克风输入 | 空 |
 | `--recv-dump <path>` | 诊断：把收到的裸 PCM 追加写入文件 | 空 |
 | `--mtu <bytes>` | 网络路径 MTU，决定 UDP 分包大小 | `1280` |
 | `-V`, `--verbose` | 日志级别开到 trace | 关 |
 
-`--listen` 与 `--connect` 互斥，必须二选一。
+`--listen` 与 `--connect` 可以单独用，也可以同时用：同时给出时本端在一个端口监听、又主动连接另一个对端，两条腿共享采集与播放配置（拨出腿复用监听 UDP 端口）。例：`as-cmd --listen=0.0.0.0:65530 --connect=192.168.3.2:65530`。
 
 ### 三个坑
 

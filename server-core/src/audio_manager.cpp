@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <stdexcept>
 #include <vector>
 
 #include <spdlog/spdlog.h>
@@ -133,13 +134,29 @@ void audio_manager::set_playback_config(const playback_config& config)
     _playback_config = config;
 }
 
+std::string audio_manager::playback_endpoint_id() const
+{
+    std::lock_guard lk(_playback_mutex);
+    return _playback_config.endpoint_id;
+}
+
 void audio_manager::start_playback(int sample_rate, int channels)
 {
     std::lock_guard lk(_playback_mutex);
+    std::string endpoint_id = _playback_config.endpoint_id;
+    if (endpoint_id == "virtual-mic") {
+        endpoint_id = find_virtual_mic_endpoint();
+        if (endpoint_id.empty()) {
+            throw std::runtime_error(
+                "no virtual audio cable found; install one (e.g. VB-CABLE from vb-audio.com/cable) "
+                "so received audio can be routed into a microphone input");
+        }
+        spdlog::info("virtual-mic resolved to render endpoint {}", endpoint_id);
+    }
     if (!_playback) {
         _playback = make_playback_sink();
     }
-    _playback->start(_playback_config.endpoint_id, sample_rate, channels);
+    _playback->start(endpoint_id, sample_rate, channels);
 }
 
 void audio_manager::stop_playback()

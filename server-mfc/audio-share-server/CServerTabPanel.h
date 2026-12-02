@@ -44,7 +44,8 @@ protected:
 	void UpdateServerButton();
 	CString DialableAddressList();
 	void FillEndpointList();
-	bool IsConnectMode() const;
+	bool IsListenChecked() const;
+	bool IsConnectChecked() const;
 
 public:
 	std::shared_ptr<audio_manager> m_audio_manager;
@@ -57,8 +58,8 @@ public:
 	CComboBox m_comboBoxAudioEndpoint;
 	CComboBox m_comboBoxPlayback;
 	CComboBox m_comboBoxSourceType;
-	CButton m_radioListen;
-	CButton m_radioConnect;
+	CButton m_checkListen;
+	CButton m_checkConnect;
 	CButton m_checkRecv;
 	CStatic m_staticStatus;
 	CButton m_buttonServer;

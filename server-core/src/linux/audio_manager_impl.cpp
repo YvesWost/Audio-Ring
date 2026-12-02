@@ -452,4 +452,11 @@ std::string audio_manager::get_default_endpoint()
     return user_data.default_id;
 }
 
+// Virtual cable routing is a Windows feature; PipeWire users can create a
+// null sink manually, so no auto-detection here.
+std::string audio_manager::find_virtual_mic_endpoint()
+{
+    return {};
+}
+
 #endif // linux
