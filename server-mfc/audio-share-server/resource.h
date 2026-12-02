@@ -31,6 +31,10 @@
 #define IDS_START_LISTEN                131
 #define IDS_START_CONNECT               132
 #define IDS_PEERS_DIAL                  133
+#define IDS_START_BOTH                  134
+#define IDS_SELECT_ROLE                 135
+#define IDS_VIRTUAL_MIC                 136
+#define IDS_NO_VIRTUAL_CABLE            137
 #define IDR_MAINFRAME                   128
 #define IDR_MENU_SYSTEM_TRAY            129
 #define IDB_BITMAP_APP                  130
@@ -59,8 +63,8 @@
 #define IDC_STATIC_COPYRIGHT            1214
 #define IDC_STATIC_NAME                 1215
 #define IDC_COMBO_LANGUAGE              1216
-#define IDC_RADIO_MODE_LISTEN           1218
-#define IDC_RADIO_MODE_CONNECT          1219
+#define IDC_CHECK_MODE_LISTEN           1218
+#define IDC_CHECK_MODE_CONNECT          1219
 #define IDC_STATIC_STATUS               1220
 #define IDC_EDIT_PEER_HOST              1221
 #define IDC_EDIT_PEER_PORT              1222
@@ -73,7 +77,7 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        131
+#define _APS_NEXT_RESOURCE_VALUE        138
 #define _APS_NEXT_COMMAND_VALUE         32773
 #define _APS_NEXT_CONTROL_VALUE         1225
 #define _APS_NEXT_SYMED_VALUE           107

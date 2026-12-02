@@ -119,8 +119,8 @@ EXSTYLE WS_EX_TRANSPARENT
 FONT 10, "Segoe UI", 400, 0, 0x0
 BEGIN
     GROUPBOX        "Mode",IDC_STATIC,7,7,277,28,0,WS_EX_TRANSPARENT
-    CONTROL         "Listen",IDC_RADIO_MODE_LISTEN,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,20,18,42,10,WS_EX_TRANSPARENT
-    CONTROL         "Connect",IDC_RADIO_MODE_CONNECT,"Button",BS_AUTORADIOBUTTON | WS_TABSTOP,70,18,48,10,WS_EX_TRANSPARENT
+    CONTROL         "Listen",IDC_CHECK_MODE_LISTEN,"Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,20,18,42,10,WS_EX_TRANSPARENT
+    CONTROL         "Connect",IDC_CHECK_MODE_CONNECT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,70,18,48,10,WS_EX_TRANSPARENT
     LTEXT           "Idle",IDC_STATIC_STATUS,7,216,277,12,SS_CENTERIMAGE | SS_ENDELLIPSIS
     GROUPBOX        "Address",IDC_STATIC,7,37,277,44,0,WS_EX_TRANSPARENT
     RTEXT           "Host",IDC_STATIC,48,49,24,12,SS_CENTERIMAGE,WS_EX_TRANSPARENT
@@ -372,6 +372,10 @@ BEGIN
     IDS_START_LISTEN        "Start listening"
     IDS_START_CONNECT       "Start connecting"
     IDS_PEERS_DIAL          "Peers can dial"
+    IDS_START_BOTH          "Start"
+    IDS_SELECT_ROLE         "Select at least one role: Listen or Connect"
+    IDS_VIRTUAL_MIC         "Virtual microphone (audio cable)"
+    IDS_NO_VIRTUAL_CABLE    "No virtual audio cable found. Install one (e.g. VB-CABLE from vb-audio.com/cable), then received audio appears as a microphone input in other apps."
 END
 
 #endif    // English (United States) resources

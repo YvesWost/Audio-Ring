@@ -44,8 +44,8 @@ void CServerTabPanel::DoDataExchange(CDataExchange* pDX)
     DDX_Control(pDX, IDC_COMBO_AUDIO_ENDPOINT, m_comboBoxAudioEndpoint);
     DDX_Control(pDX, IDC_COMBO_PLAYBACK, m_comboBoxPlayback);
     DDX_Control(pDX, IDC_COMBO_SOURCE_TYPE, m_comboBoxSourceType);
-    DDX_Control(pDX, IDC_RADIO_MODE_LISTEN, m_radioListen);
-    DDX_Control(pDX, IDC_RADIO_MODE_CONNECT, m_radioConnect);
+    DDX_Control(pDX, IDC_CHECK_MODE_LISTEN, m_checkListen);
+    DDX_Control(pDX, IDC_CHECK_MODE_CONNECT, m_checkConnect);
     DDX_Control(pDX, IDC_CHECK_RECV, m_checkRecv);
     DDX_Control(pDX, IDC_STATIC_STATUS, m_staticStatus);
     DDX_Control(pDX, IDC_BUTTON_SERVER, m_buttonServer);
@@ -60,8 +60,8 @@ BEGIN_MESSAGE_MAP(CServerTabPanel, CTabPanel)
     ON_BN_CLICKED(IDC_BUTTON_SERVER, &CServerTabPanel::OnBnClickedStartServer)
     ON_BN_CLICKED(IDC_BUTTON_RESET, &CServerTabPanel::OnBnClickedButtonReset)
     ON_BN_CLICKED(IDC_BUTTON_SOUND_PANEL, &CServerTabPanel::OnBnClickedButtonSoundPanel)
-    ON_BN_CLICKED(IDC_RADIO_MODE_LISTEN, &CServerTabPanel::OnBnClickedMode)
-    ON_BN_CLICKED(IDC_RADIO_MODE_CONNECT, &CServerTabPanel::OnBnClickedMode)
+    ON_BN_CLICKED(IDC_CHECK_MODE_LISTEN, &CServerTabPanel::OnBnClickedMode)
+    ON_BN_CLICKED(IDC_CHECK_MODE_CONNECT, &CServerTabPanel::OnBnClickedMode)
     ON_CBN_SELCHANGE(IDC_COMBO_SOURCE_TYPE, &CServerTabPanel::OnCbnSelchangeSourceType)
     ON_WM_TIMER()
     ON_WM_DESTROY()
@@ -98,18 +98,24 @@ BOOL CServerTabPanel::OnInitDialog()
     // EXCEPTION: OCX Property Pages should return FALSE
 }
 
-bool CServerTabPanel::IsConnectMode() const
+bool CServerTabPanel::IsListenChecked() const
 {
-    return m_radioConnect.GetCheck() == BST_CHECKED;
+    return m_checkListen.GetCheck() == BST_CHECKED;
+}
+
+bool CServerTabPanel::IsConnectChecked() const
+{
+    return m_checkConnect.GetCheck() == BST_CHECKED;
 }
 
 void CServerTabPanel::UpdateModeControls()
 {
-    bool connect = IsConnectMode();
-    m_comboBoxHost.EnableWindow(!connect && !m_bStarted);
-    m_editPort.EnableWindow(!connect && !m_bStarted);
-    m_editPeerHost.EnableWindow(connect && !m_bStarted);
-    m_editPeerPort.EnableWindow(connect && !m_bStarted);
+    // Listen and connect are independent legs now: both address groups stay
+    // editable while stopped, and either or both legs can be started.
+    m_comboBoxHost.EnableWindow(!m_bStarted);
+    m_editPort.EnableWindow(!m_bStarted);
+    m_editPeerHost.EnableWindow(!m_bStarted);
+    m_editPeerPort.EnableWindow(!m_bStarted);
 }
 
 void CServerTabPanel::OnBnClickedMode()
@@ -205,11 +211,16 @@ void CServerTabPanel::OnBnClickedButtonReset()
         m_editMtu.SetWindowTextW(theApp.GetProfileStringW(L"Network", L"mtu", L"1280"));
     }
 
-    // mode: 0 = listen, 1 = connect
+    // role legs: independent checkboxes. Migrate the old exclusive
+    // "mode" key (0 = listen, 1 = connect) when the new keys are absent.
     {
-        auto mode = theApp.GetProfileIntW(L"Network", L"mode", 0);
-        m_radioListen.SetCheck(mode == 0 ? BST_CHECKED : BST_UNCHECKED);
-        m_radioConnect.SetCheck(mode == 1 ? BST_CHECKED : BST_UNCHECKED);
+        auto oldMode = theApp.GetProfileIntW(L"Network", L"mode", -1);
+        int listenDefault = oldMode == 1 ? 0 : 1;
+        int connectDefault = oldMode == 1 ? 1 : 0;
+        auto listen = theApp.GetProfileIntW(L"Network", L"listen", listenDefault);
+        auto connect = theApp.GetProfileIntW(L"Network", L"connect", connectDefault);
+        m_checkListen.SetCheck(listen ? BST_CHECKED : BST_UNCHECKED);
+        m_checkConnect.SetCheck(connect ? BST_CHECKED : BST_UNCHECKED);
         UpdateModeControls();
     }
 
@@ -252,6 +263,13 @@ void CServerTabPanel::OnBnClickedButtonReset()
 
         int nDefaultIndex = m_comboBoxPlayback.AddString(defaultString);
         m_comboBoxPlayback.SetItemDataPtr(nDefaultIndex, _wcsdup(L"default"));
+
+        // Route received audio into a virtual audio cable so other apps see
+        // it as a microphone; resolved to a concrete device when playback starts.
+        CString virtualMicString;
+        (void)virtualMicString.LoadStringW(IDS_VIRTUAL_MIC);
+        int nVirtualIndex = m_comboBoxPlayback.AddString(virtualMicString);
+        m_comboBoxPlayback.SetItemDataPtr(nVirtualIndex, _wcsdup(L"virtual-mic"));
 
         auto endpoint_list = m_audio_manager->get_endpoint_list();
         for (auto&& [id, name] : endpoint_list) {
@@ -338,6 +356,13 @@ void CServerTabPanel::OnBnClickedStartServer()
             }
         }
 
+        bool listenOn = IsListenChecked();
+        bool connectOn = IsConnectChecked();
+        if (!listenOn && !connectOn) {
+            AfxMessageBox(IDS_SELECT_ROLE, MB_OK | MB_ICONSTOP);
+            return;
+        }
+
         CString host_str, port_str, mtu_str, peer_host_str, peer_port_str;
         m_comboBoxHost.GetWindowTextW(host_str);
         m_editPort.GetWindowTextW(port_str);
@@ -353,11 +378,21 @@ void CServerTabPanel::OnBnClickedStartServer()
             return;
         }
 
-        bool connectMode = IsConnectMode();
         std::string peerHost = wchars_to_mbs(peer_host_str.GetString());
-        if (connectMode && peerHost.empty()) {
+        if (connectOn && peerHost.empty()) {
             AfxMessageBox(IDS_ENTER_PEER, MB_OK | MB_ICONSTOP);
             m_editPeerHost.SetFocus();
+            return;
+        }
+
+        bool recvEnabled = m_checkRecv.GetCheck() == BST_CHECKED;
+        std::string playbackId;
+        if (m_comboBoxPlayback.GetCurSel() != CB_ERR) {
+            playbackId = wchars_to_mbs((LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(m_comboBoxPlayback.GetCurSel()));
+        }
+        // Fail fast with guidance instead of rejecting the first inbound stream.
+        if (recvEnabled && playbackId == "virtual-mic" && audio_manager::find_virtual_mic_endpoint().empty()) {
+            AfxMessageBox(IDS_NO_VIRTUAL_CABLE, MB_OK | MB_ICONSTOP);
             return;
         }
 
@@ -366,16 +401,14 @@ void CServerTabPanel::OnBnClickedStartServer()
         m_buttonServer.EnableWindow(false);
 
         audio_manager::playback_config playback_config;
-        if (m_comboBoxPlayback.GetCurSel() != CB_ERR) {
-            playback_config.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxPlayback.GetItemDataPtr(m_comboBoxPlayback.GetCurSel()));
-        }
+        playback_config.endpoint_id = playbackId;
         m_audio_manager->set_playback_config(playback_config);
         theApp.WriteProfileStringW(L"Network", L"playback", mbs_to_wchars(playback_config.endpoint_id).c_str());
 
         network_manager::run_config config;
         config.mtu = mtu;
         config.send_enabled = sendEnabled;
-        config.recv_enabled = m_checkRecv.GetCheck() == BST_CHECKED;
+        config.recv_enabled = recvEnabled;
         if (sendEnabled) {
             config.capture.endpoint_id = wchars_to_mbs((LPCWSTR)m_comboBoxAudioEndpoint.GetItemDataPtr(m_comboBoxAudioEndpoint.GetCurSel()));
             config.capture.encoding = (audio_manager::encoding_t)m_comboEncoding.GetItemData(m_comboEncoding.GetCurSel());
@@ -383,8 +416,10 @@ void CServerTabPanel::OnBnClickedStartServer()
         }
 
         try {
-            if (connectMode) {
-                std::uint16_t peerPort = std::stoi(wchars_to_mbs(peer_port_str.GetString()));
+            std::uint16_t peerPort = connectOn ? (std::uint16_t)std::stoi(wchars_to_mbs(peer_port_str.GetString())) : 0;
+            if (listenOn && connectOn) {
+                m_network_manager->start_dual(host, port, peerHost, peerPort, config);
+            } else if (connectOn) {
                 m_network_manager->start_connect(peerHost, peerPort, config);
             } else {
                 m_network_manager->start_listen(host, port, config);
@@ -404,7 +439,8 @@ void CServerTabPanel::OnBnClickedStartServer()
         m_bStarted = true;
         UpdateServerButton();
         m_buttonServer.SetFocus();
-        theApp.WriteProfileInt(L"Network", L"mode", connectMode ? 1 : 0);
+        theApp.WriteProfileInt(L"Network", L"listen", listenOn ? 1 : 0);
+        theApp.WriteProfileInt(L"Network", L"connect", connectOn ? 1 : 0);
         theApp.WriteProfileStringW(L"Network", L"host", host_str);
         theApp.WriteProfileStringW(L"Network", L"port", port_str);
         theApp.WriteProfileStringW(L"Network", L"peer_host", peer_host_str);
@@ -442,8 +478,8 @@ void CServerTabPanel::EnableInputControls(bool bEnable)
     m_comboBoxAudioEndpoint.EnableWindow(bEnable);
     m_comboBoxPlayback.EnableWindow(bEnable);
     m_comboBoxSourceType.EnableWindow(bEnable);
-    m_radioListen.EnableWindow(bEnable);
-    m_radioConnect.EnableWindow(bEnable);
+    m_checkListen.EnableWindow(bEnable);
+    m_checkConnect.EnableWindow(bEnable);
     m_checkRecv.EnableWindow(bEnable);
     m_buttonReset.EnableWindow(bEnable);
     m_comboEncoding.EnableWindow(bEnable);
@@ -465,29 +501,43 @@ void CServerTabPanel::UpdateStatusText()
     }
 
     int nPeers = m_network_manager->session_count();
+    bool listener = m_network_manager->is_listener();
+    bool dialer = m_network_manager->is_dialer();
     CString strConnected, strConnecting, strListening, strDial;
     strConnected.LoadStringW(IDS_STATUS_CONNECTED);
     strConnecting.LoadStringW(IDS_STATUS_CONNECTING);
     strListening.LoadStringW(IDS_STATUS_LISTENING);
     strDial.LoadStringW(IDS_PEERS_DIAL);
 
-    if (m_network_manager->is_dialer()) {
-        // One peer per dialer: either we are still dialing or the link is up.
-        CString peerHost, peerPort;
-        m_editPeerHost.GetWindowTextW(peerHost);
-        m_editPeerPort.GetWindowTextW(peerPort);
-        s.Format(L"%s  %s:%s", (nPeers > 0 ? strConnected : strConnecting).GetString(),
-                 peerHost.GetString(), peerPort.GetString());
-        if (nPeers > 0) {
-            s.AppendFormat(L"  (%d)", nPeers);
-        }
-    } else {
+    if (listener) {
         // Listeners must tell the phone what to type, so list real addresses
         // instead of the 0.0.0.0 bind address.
         CString port;
         m_editPort.GetWindowTextW(port);
-        s.Format(L"%s  %s  |  %s %s  |  %s %d", strListening.GetString(), port.GetString(),
-                 strDial.GetString(), DialableAddressList().GetString(), strConnected.GetString(), nPeers);
+        s.Format(L"%s %s  |  %s %s", strListening.GetString(), port.GetString(),
+                 strDial.GetString(), DialableAddressList().GetString());
+    }
+    if (dialer) {
+        CString peerHost, peerPort;
+        m_editPeerHost.GetWindowTextW(peerHost);
+        m_editPeerPort.GetWindowTextW(peerPort);
+        // In dual mode the ready count covers both legs, so the dial text
+        // stays neutral; the total is appended below.
+        CString dialText;
+        if (listener) {
+            dialText.Format(L"%s:%s", peerHost.GetString(), peerPort.GetString());
+        } else {
+            dialText.Format(L"%s %s:%s", (nPeers > 0 ? strConnected : strConnecting).GetString(),
+                            peerHost.GetString(), peerPort.GetString());
+        }
+        if (s.IsEmpty()) {
+            s = dialText;
+        } else {
+            s += L"  |  " + dialText;
+        }
+    }
+    if (listener) {
+        s.AppendFormat(L"  |  %s %d", strConnected.GetString(), nPeers);
     }
     m_staticStatus.SetWindowTextW(s);
 }
@@ -542,8 +592,10 @@ CString CServerTabPanel::StartButtonText()
     CString s;
     if (m_bStarted) {
         s.LoadStringW(IDS_STOP_SERVER);
+    } else if (IsListenChecked() && IsConnectChecked()) {
+        s.LoadStringW(IDS_START_BOTH);
     } else {
-        s.LoadStringW(IsConnectMode() ? IDS_START_CONNECT : IDS_START_LISTEN);
+        s.LoadStringW(IsConnectChecked() ? IDS_START_CONNECT : IDS_START_LISTEN);
     }
     return s;
 }
