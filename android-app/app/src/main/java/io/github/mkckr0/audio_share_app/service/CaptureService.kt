@@ -179,7 +179,7 @@ class CaptureService : Service() {
         // a 1x1 display alive for the lifetime of the session.
         try {
             keepAliveDisplay = projection?.createVirtualDisplay(
-                "audio-share",
+                "audio-ring",
                 1,
                 1,
                 160,
@@ -200,7 +200,10 @@ class CaptureService : Service() {
             val audioSource = if (source == SOURCE_INTERNAL) AudioCapture.Source.INTERNAL else AudioCapture.Source.MIC
 
             log("capture.start")
+            SoundMeter.capture.reset()
             capture.start(audioSource, projection) { pcm ->
+                // Visualizer tap: capture is always stereo PCM16 48 kHz.
+                SoundMeter.capture.feed(pcm, pcm.size, SoundMeter.ENC_S16, 2, AudioCapture.SAMPLE_RATE)
                 SessionManager.sendPcm(pcm)
             }
             log("capture started")

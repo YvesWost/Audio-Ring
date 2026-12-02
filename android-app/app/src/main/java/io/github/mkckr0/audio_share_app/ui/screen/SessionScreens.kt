@@ -68,6 +68,7 @@ import io.github.mkckr0.audio_share_app.model.networkConfigDataStore
 import io.github.mkckr0.audio_share_app.service.AudioPlayer
 import io.github.mkckr0.audio_share_app.service.CaptureService
 import io.github.mkckr0.audio_share_app.service.SessionManager
+import io.github.mkckr0.audio_share_app.service.SoundMeter
 import io.github.mkckr0.audio_share_app.ui.MainActivity
 import io.github.mkckr0.audio_share_app.ui.base.ConfigGroup
 import io.github.mkckr0.audio_share_app.ui.base.SliderConfig
@@ -214,6 +215,8 @@ fun ListenScreen(viewModel: ListenViewModel = viewModel()) {
                         }
                     }
                 }
+
+                SoundChartCard(SoundMeter.capture)
 
                 StatusCard()
             }
@@ -393,8 +396,32 @@ fun ReceiveScreen(viewModel: ReceiveViewModel = viewModel()) {
                     }
                 }
 
+                SoundChartCard(SoundMeter.receive)
+
                 StatusCard()
             }
+        }
+    }
+}
+
+@Composable
+private fun SoundChartCard(channel: SoundMeter.Channel) {
+    val context = LocalContext.current
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = context.getString(R.string.label_sound_chart),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = context.getString(R.string.label_sound_chart_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SoundChart(channel)
         }
     }
 }

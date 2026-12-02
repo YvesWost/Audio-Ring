@@ -12,6 +12,8 @@
     <string name="label_session_hint">Listen and receive are independent; both can run at once toward different peers</string>
     <string name="label_session_running">Session running</string>
     <string name="label_idle">Idle</string>
+    <string name="label_sound_chart">Sound string</string>
+    <string name="label_sound_chart_hint">Height = loudness, colour = pitch (blue low, red high); scrolls left, newest on the right</string>
     <!-- Home Screen -->
     <string name="label_host">Host</string>
     <string name="label_port">Port</string>
@@ -42,12 +44,14 @@
     <string name="label_notification_settings">Notification settings</string>
     <string name="label_update">Update</string>
     <string name="label_auto_check_for_update">Auto check for update</string>
+    <string name="label_auto_check_disabled">Disabled</string>
     <string name="label_check_for_update">Check for update</string>
     <string name="label_latest_release">Latest release</string>
     <string name="label_about">About</string>
     <string name="label_issues">Issues</string>
     <string name="label_report_a_bug">Report a bug or request a new feature</string>
     <string name="label_version">Version</string>
+    <string name="label_inherited_project">Inherited project</string>
     <!-- Update Worker -->
     <string name="label_no_update">No update</string>
     <string name="label_has_an_update_1">Has an update, but no APK</string>
@@ -78,5 +82,5 @@
     <string name="label_mic_permission_denied">Microphone permission denied</string>
     <string name="label_capture_channel">Audio sending</string>
     <string name="label_capture_title">Sending audio</string>
-    <string name="label_capture_text">Tap to open Audio Share</string>
+    <string name="label_capture_text">Tap to open Audio Ring</string>
 </resources>

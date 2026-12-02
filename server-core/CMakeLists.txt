@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20.0)
 
-project(audio-share
-	VERSION 0.5.0
-	HOMEPAGE_URL "https://github.com/mkckr0/audio-share"
+project(audio-ring
+	VERSION 0.5.2
+	HOMEPAGE_URL "https://github.com/YvesWost/Audio-Ring"
 )
 
 set(CMAKE_CXX_STANDARD 20)
@@ -41,6 +41,7 @@ set(
 	lib_src_list
 	"src/network_manager.cpp"
 	"src/audio_manager.cpp"
+	"src/sound_meter.cpp"
 	"src/${PLATFORM_NAME}/audio_manager_impl.cpp"
 	${PLAYBACK_SINK_SRC}
 	${PROTO_SRCS}

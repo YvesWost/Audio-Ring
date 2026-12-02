@@ -10,10 +10,10 @@ Windows 没有用户态 API 能凭空创建音频设备，虚拟声卡必须由�
 
 | 端点 | 类型 | 作用 |
 |---|---|---|
-| CABLE Input (VB-Audio Virtual Cable) | 播放设备 | Audio Share 把收到的 PCM 写到这里 |
+| CABLE Input (VB-Audio Virtual Cable) | 播放设备 | Audio Ring 把收到的 PCM 写到这里 |
 | CABLE Output (VB-Audio Virtual Cable) | 录音设备 | 其他软件在麦克风列表里选它，读到的就是对端声音 |
 
-Audio Share 不附带驱动，只负责检测已安装的虚拟声卡并把收到的音频渲染进去。
+Audio Ring 不附带驱动，只负责检测已安装的虚拟声卡并把收到的音频渲染进去。
 装好驱动后，`CABLE Input` 会出现在本软件配置页的播放设备列表里，与扬声器并列；
 `CABLE Output` 会出现在其他软件的输入设备列表里，与麦克风并列。
 

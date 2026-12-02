@@ -21,7 +21,6 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.util.Log
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
@@ -38,6 +37,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.mkckr0.audio_share_app.BuildConfig
 import io.github.mkckr0.audio_share_app.R
@@ -66,13 +64,10 @@ import io.github.mkckr0.audio_share_app.ui.base.rememberIntent
 import io.github.mkckr0.audio_share_app.ui.theme.AppTheme
 import io.github.mkckr0.audio_share_app.ui.theme.isDynamicColorFromWallpaperAvailable
 import io.github.mkckr0.audio_share_app.worker.UpdateWorker
-import java.util.concurrent.TimeUnit
 
 @SuppressLint("BatteryLife")
 @Composable
 fun SettingsScreen() {
-
-    val tag = "SettingsScreen"
 
     val context = LocalContext.current
 
@@ -183,29 +178,17 @@ fun SettingsScreen() {
 
         PreferenceCategory(context.getString(R.string.label_update)) {
             val workManager = remember { WorkManager.getInstance(context.applicationContext) }
-            SwitchPreference(
-                icon = Icons.Default.Autorenew,
-                key = AppSettingsKeys.AUTO_CHECK_FOR_UPDATE,
-                title = context.getString(R.string.label_auto_check_for_update),
-                defaultValue = context.getBoolean(R.bool.default_auto_check_for_update),
-            ) { checked ->
-                if (checked) {
-                    Log.d(tag, "UpdateWorker beginAutoUpdate")
-                    val updateWorker =
-                        PeriodicWorkRequestBuilder<UpdateWorker>(
-                            3, TimeUnit.HOURS,
-                            5, TimeUnit.MINUTES,
-                        ).build()
-                    workManager.enqueueUniquePeriodicWork(
-                        WorkName.AUTO_CHECK_UPDATE.value,
-                        ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
-                        updateWorker
-                    )
-                } else {
-                    Log.d(tag, "UpdateWorker stopAutoUpdate")
-                    workManager.cancelUniqueWork(WorkName.AUTO_CHECK_UPDATE.value)
-                }
+            // Auto check for update is disabled in Audio Ring: cancel any
+            // periodic work left over from an older install and show a
+            // read-only entry instead of the switch.
+            LaunchedEffect(workManager) {
+                workManager.cancelUniqueWork(WorkName.AUTO_CHECK_UPDATE.value)
             }
+            Preference(
+                icon = Icons.Default.Autorenew,
+                title = context.getString(R.string.label_auto_check_for_update),
+                summary = context.getString(R.string.label_auto_check_disabled),
+            )
             Preference(
                 icon = Icons.Default.Update,
                 title = context.getString(R.string.label_check_for_update),
@@ -230,7 +213,7 @@ fun SettingsScreen() {
         PreferenceCategory(context.getString(R.string.label_about)) {
             Preference(
                 icon = R.drawable.github_mark,
-                title = "Audio Share",
+                title = "Audio Ring",
                 summary = stringResource(R.string.project_url),
                 intent = rememberIntent(
                     android.content.Intent.ACTION_VIEW,
@@ -252,8 +235,17 @@ fun SettingsScreen() {
                 summary = remember { "${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE})-${BuildConfig.BUILD_TYPE}" },
                 intent = rememberIntent(
                     android.content.Intent.ACTION_VIEW,
-                    "https://github.com/mkckr0/audio-share/releases/tag/v${BuildConfig.VERSION_NAME}"
+                    "${stringResource(R.string.project_url)}/releases/tag/v${BuildConfig.VERSION_NAME}"
                 ),
+            )
+            Preference(
+                icon = R.drawable.github_mark,
+                title = context.getString(R.string.label_inherited_project),
+                summary = stringResource(R.string.upstream_project_url),
+                intent = rememberIntent(
+                    android.content.Intent.ACTION_VIEW,
+                    stringResource(R.string.upstream_project_url)
+                )
             )
         }
     }

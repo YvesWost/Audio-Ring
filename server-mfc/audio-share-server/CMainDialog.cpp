@@ -85,7 +85,7 @@ void CMainDialog::ShowNotificationIcon(BOOL bShow)
         nid.uID = 0;
         nid.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
         nid.hIcon = m_hIcon;
-        wcscpy(nid.szTip, L"Audio Share Server");
+        wcscpy(nid.szTip, L"Audio Ring");
         nid.uCallbackMessage = WM_APP_NOTIFYICON;
         Shell_NotifyIconW(NIM_ADD, &nid);
     }
@@ -107,7 +107,7 @@ void CMainDialog::ShowBalloonNotification(LPCWSTR lpszInfoTitle, LPCWSTR lpszInf
     nid.hWnd = this->GetSafeHwnd();
     nid.uID = 0;
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO;
-    wcscpy(nid.szTip, L"Audio Share Server");
+    wcscpy(nid.szTip, L"Audio Ring");
     wcscpy(nid.szInfoTitle, lpszInfoTitle);
     wcscpy(nid.szInfo, lpszInfo);
     nid.dwInfoFlags = NIIF_INFO | NIIF_LARGE_ICON;

@@ -327,8 +327,8 @@ void audio_manager::do_loopback_recording(std::shared_ptr<network_manager> netwo
         PW_KEY_MEDIA_TYPE, "Audio",
         PW_KEY_MEDIA_CATEGORY, "Capture",
         PW_KEY_MEDIA_ROLE, "Music",
-        PW_KEY_APP_NAME, "Audio Share Server",
-        PW_KEY_NODE_NAME, "Audio Share Server",
+        PW_KEY_APP_NAME, "Audio Ring",
+        PW_KEY_NODE_NAME, "Audio Ring",
         PW_KEY_TARGET_OBJECT, selected_endpoint_id.c_str(),
         nullptr);
 

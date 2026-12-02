@@ -69,7 +69,7 @@ class UpdateWorker(appContext: Context, workerParams: WorkerParameters) : Worker
                 }
             }
             val res =
-                httpClient.get("https://api.github.com/repos/mkckr0/audio-share/releases/latest")
+                httpClient.get("https://api.github.com/repos/YvesWost/Audio-Ring/releases/latest")
             val latestRelease: LatestRelease = res.body()
 
             withContext(Dispatchers.Main) {
@@ -79,7 +79,7 @@ class UpdateWorker(appContext: Context, workerParams: WorkerParameters) : Worker
                 }
 
                 val apkAsset = latestRelease.assets.find {
-                    it.name.matches(Regex("audio-share-app-[0-9.]*-release.apk"))
+                    it.name.matches(Regex("(audio-ring|audio-share)-app-[0-9.]*-release.apk"))
                 }
                 if (apkAsset == null) {
                     showMessage(applicationContext.getString(R.string.label_has_an_update_1))

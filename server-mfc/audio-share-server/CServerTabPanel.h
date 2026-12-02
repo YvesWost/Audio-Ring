@@ -2,6 +2,7 @@
 #include <memory>
 
 #include "CTabPanel.h"
+#include "CSoundChart.h"
 
 class audio_manager;
 class network_manager;
@@ -66,5 +67,7 @@ public:
 	CButton m_buttonReset;
 	CComboBox m_comboEncoding;
 	CButton m_buttonSoundPanel;
+	CSoundChart m_chartCapture;
+	CSoundChart m_chartPlayback;
 	bool m_bStarted;
 };

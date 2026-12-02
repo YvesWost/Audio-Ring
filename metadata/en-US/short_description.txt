@@ -1,1 +1,1 @@
-Share Windows/Linux computer's audio to Android phone.
+Share audio between your computer and phone, both ways at once.

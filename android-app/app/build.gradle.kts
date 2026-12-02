@@ -36,13 +36,30 @@ android {
         applicationId = "io.github.mkckr0.audio_share_app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5000
-        versionName = "0.5.0"
+        versionCode = 5200
+        versionName = "0.5.2"
         base.archivesName = "${rootProject.name}-$versionName"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
+        // Debug signing uses the identity described by android-app/keystore/debug-signing.properties,
+        // which is gitignored and points at a keystore kept outside the repository.
+        // Without it the build falls back to the stock Android debug key.
+        getByName("debug") {
+            val projectDebugSigning = rootProject.file("android-app/keystore/debug-signing.properties")
+            val debugSigning = Properties().apply {
+                if (projectDebugSigning.exists()) projectDebugSigning.inputStream().use { load(it) }
+            }
+            val debugStore = debugSigning.getProperty("storeFile")?.let { rootProject.file(it) }
+            if (debugStore != null && debugStore.exists()) {
+                storeFile = debugStore
+                storePassword = debugSigning.getProperty("storePassword")
+                keyAlias = debugSigning.getProperty("keyAlias")
+                keyPassword = debugSigning.getProperty("keyPassword")
+                enableV3Signing = true
+            }
+        }
         create("release") {
             val keystoreProperties = Properties().apply {
                 load(rootProject.file("keystore.properties").inputStream())
