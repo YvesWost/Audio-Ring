@@ -32,7 +32,7 @@
 
 <a href="https://sourceforge.net/projects/audio-share/files"><img alt="Download Audio Share" src="https://a.fsdn.com/con/app/sf-download-button?button_size=2x" width=276 height=48></a>
 
-Audio Share shares audio between your devices over the network. Since 0.5.0 it is a **symmetric peer** app: every end (Windows PC or Android phone) can either **listen** for connections or **connect** to a peer, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.)
+Audio Share shares audio between your devices over the network. Since 0.5.0 it is a **symmetric peer** app: every end (Windows PC or Android phone) can **listen** for connections, **connect** to a peer, or do **both at once** toward different endpoints, and once connected both directions stream independently — system audio or microphone, whichever you pick. Your phone can be the speaker of your computer, your computer can be the speaker of your phone, and two computers (or two phones) can stream to each other. (You needn't buy a new speaker😄.) On Windows the received stream can also be routed into a [virtual audio cable](docs/virtual-mic.md) so other apps see it as a microphone.
 
 One listener can serve several receivers at once. The protocol (v2) is not compatible with 0.4.x — upgrade both ends together. See [docs/protocol.md](docs/protocol.md) and [docs/duplex-peer-design.md](docs/duplex-peer-design.md).
 
@@ -59,14 +59,14 @@ One listener can serve several receivers at once. The protocol (v2) is not compa
 
 ## Usage for Windows GUI
 - Download APK file and AudioShareServer.exe from [latest release](https://github.com/mkckr0/audio-share/releases/latest).
-- Open AudioShareServer.exe. Pick the mode: **Listen** (wait for peers) or **Connect** (dial a peer, with automatic reconnect). In Listen mode check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); in Connect mode fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start".
-- Install the APK on your phone. On the home screen pick the opposite role: if the PC listens, choose "Connect" and fill the PC's address; if the PC connects, choose "Listen". Tap "▶" and enjoy the audio🎶.
+- Open AudioShareServer.exe. Tick the roles: **Listen** (wait for peers) and/or **Connect** (dial a peer, with automatic reconnect); both can run at the same time toward different endpoints. For Listen check the "Host" (normally the LAN address such as `192.168.xxx.xxx`, or `0.0.0.0` for all interfaces); for Connect fill the peer's address. Choose the send source (System audio / Microphone / Off) and whether to receive, then click "Start".
+- Install the APK on your phone. The app has three pages: **Listen** (serve receivers, send microphone or device audio), **Receive** (dial a listener and play its audio) and **Settings**. Listen and Receive are independent switches and can both be on. If the PC listens, turn on Receive and fill the PC's address; if the PC connects to the phone, turn on Listen.
 
 
 ## Usage for Windows/Linux CMD
 - Download the `audio-share-server-cmd-windows.zip` for Windows, the `audio-share-server-cmd-linux.tar.gz` for Linux.
 - Uncompress the archive file.
-- Run `as-cmd --listen` to wait for peers (first LAN address, port `65530`), or `as-cmd --connect=<peer ip>` to dial a peer and keep reconnecting. `--capture-source loopback|device|tone` picks what you send; `--no-send` / `--no-recv` make an end receive-only / send-only. Use `as-cmd -h` for the full help.
+- Run `as-cmd --listen` to wait for peers (first LAN address, port `65530`), or `as-cmd --connect=<peer ip>` to dial a peer and keep reconnecting. Both flags can be combined to listen and dial at the same time: `as-cmd --listen=0.0.0.0:65530 --connect=192.168.3.2:65530`. `--capture-source loopback|device|tone` picks what you send; `--no-send` / `--no-recv` make an end receive-only / send-only. Use `as-cmd -h` for the full help.
 - Windows will ask you to add firewall rules automatically while Linux won't. So if your Linux distribution enables firewall, you need to configure firewall manually.
 - On the phone pick the opposite mode and tap "▶".
 
@@ -81,7 +81,9 @@ After the handshake each end can send and receive on the same session:
     - The Android uplink is always PCM 16 bit, 48 kHz, stereo.
 - **What you play**: Windows plays received audio on the device picked in the "Receive (play)" list (or `--playback-endpoint=<id>`); Windows accepts PCM16 only. Android plays float/8/16/24/32 bit PCM (24/32 need Android 12+). Linux playback is not implemented yet.
 - **Multiple receivers**: one listener fans its audio out to every connected peer. In the reverse direction the playback device has a single owner — the first stream wins, the others are told BUSY (their downlink keeps working).
-- **Avoid the feedback loop**: if both ends capture "system audio" while playing each other's audio, the sound circles forever. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback.
+- **Parallel roles**: one device can listen on one endpoint and connect to another at the same time (GUI: tick both Listen and Connect; CMD: pass both `--listen` and `--connect`; Android: the Listen and Receive switches are independent). The dial leg shares the listener's UDP port.
+- **Virtual microphone**: on Windows pick "Virtual microphone (audio cable)" in the playback list (or `--playback-endpoint virtual-mic`) to route received audio into an installed virtual cable; other apps then see it as a microphone input. See [docs/virtual-mic.md](docs/virtual-mic.md).
+- **Avoid the feedback loop**: if both ends capture "system audio" while playing each other's audio, the sound circles forever. Use headphones, capture the microphone, or capture a virtual cable output instead of the speaker loopback. The desktop logs a warning when loopback capture and playback share the same render device, but nothing is blocked — mute one side if you hear howling.
 
 ## Usage over a Virtual LAN (Tailscale / ZeroTier / WireGuard)
 
