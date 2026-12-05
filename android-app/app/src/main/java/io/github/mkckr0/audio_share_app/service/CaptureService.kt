@@ -90,6 +90,7 @@ class CaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                // Capture only; the listen leg keeps running without us.
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -115,10 +116,44 @@ class CaptureService : Service() {
                     }
                 }
                 startStreaming(source)
-                return START_STICKY
+                // Never let the system recreate a capture without a MediaProjection
+                // token: a restarted instance could only sit there with a silent
+                // notification and no audio.
+                return START_NOT_STICKY
             }
         }
+        // Null intent means the system rebuilt the service after a kill. There is
+        // nothing to resume, so tear down instead of idling in the background.
+        log("unexpected start intent=${intent?.action}")
+        shutdown()
         return START_NOT_STICKY
+    }
+
+    /** Removing the task means the user is done: stop the session and ourselves. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        log("onTaskRemoved")
+        shutdown()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    /** Full stop: session legs, capture, projection, notification and service. */
+    private fun shutdown() {
+        log("shutdown")
+        isRunning = false
+        SessionManager.stop()
+        capture.stop()
+        keepAliveDisplay?.release()
+        keepAliveDisplay = null
+        projection?.stop()
+        projection = null
+        SoundMeter.capture.reset()
+        stopForegroundAndNotification()
+        stopSelf()
+    }
+
+    private fun stopForegroundAndNotification() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
     }
 
     private fun startForegroundCompat(source: String) {
@@ -249,6 +284,9 @@ class CaptureService : Service() {
         keepAliveDisplay = null
         projection?.stop()
         projection = null
+        // Covers every stop path (action, error, shutdown) so the ongoing
+        // notification never outlives the service.
+        stopForegroundAndNotification()
         super.onDestroy()
     }
 }

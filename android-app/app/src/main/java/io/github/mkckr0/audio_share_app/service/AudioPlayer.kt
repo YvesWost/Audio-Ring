@@ -160,10 +160,10 @@ class AudioPlayer(val context: Context) : SimpleBasePlayer(Looper.getMainLooper(
             .setPlayWhenReady(false, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .build()
         SessionManager.stop()
-        // Capture only serves the listen leg; nothing left to send.
-        context.startService(Intent(context, CaptureService::class.java).apply {
-            action = CaptureService.ACTION_STOP
-        })
+        // Capture only serves the listen leg; nothing left to send. stopService
+        // instead of an ACTION_STOP start: this also runs while the app is in the
+        // background (task removed), where starting a service is not allowed.
+        context.stopService(Intent(context, CaptureService::class.java))
         releaseTrack()
         message = context.getString(R.string.label_stopped)
         return immediateVoidFuture()

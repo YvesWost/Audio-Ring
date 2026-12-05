@@ -157,8 +157,30 @@ class PlaybackService : MediaSessionService() {
         return mediaSession
     }
 
+    /**
+     * A null intent means the system rebuilt the service after killing the
+     * process. Nothing was playing any more, so stop instead of coming back
+     * with a silent media notification.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            Log.d(tag, "restarted by system, stopping")
+            SessionManager.stop()
+            mediaSession?.player?.stop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** Swiping the app away ends playback, the receive leg and the notification. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.d(tag, "onTaskRemoved")
+        // Stop the legs synchronously; player.stop() alone is queued on the
+        // player's application thread and would race the service teardown.
+        SessionManager.stop()
+        mediaSession?.player?.stop()
+        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 }
