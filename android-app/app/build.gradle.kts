@@ -47,7 +47,7 @@ android {
         // which is gitignored and points at a keystore kept outside the repository.
         // Without it the build falls back to the stock Android debug key.
         getByName("debug") {
-            val projectDebugSigning = rootProject.file("android-app/keystore/debug-signing.properties")
+            val projectDebugSigning = rootProject.file("keystore/debug-signing.properties")
             val debugSigning = Properties().apply {
                 if (projectDebugSigning.exists()) projectDebugSigning.inputStream().use { load(it) }
             }
