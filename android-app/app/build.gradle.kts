@@ -29,17 +29,21 @@ plugins {
 }
 
 android {
-    namespace = "io.github.mkckr0.audio_share_app"
+    namespace = "io.github.yveswost.audioring"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.mkckr0.audio_share_app"
+        applicationId = "io.github.yveswost.audioring"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5200
-        versionName = "0.5.2"
+        versionCode = 5201
+        versionName = "0.5.3"
         base.archivesName = "${rootProject.name}-$versionName"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The F-Droid build has no update channel of its own: F-Droid delivers
+        // the updates. Pass -PselfUpdate=true for the GitHub release build.
+        val selfUpdate = (findProperty("selfUpdate") as String?)?.toBoolean() ?: false
+        buildConfigField("boolean", "SELF_UPDATE", selfUpdate.toString())
     }
 
     signingConfigs {
@@ -60,15 +64,20 @@ android {
                 enableV3Signing = true
             }
         }
-        create("release") {
-            val keystoreProperties = Properties().apply {
-                load(rootProject.file("keystore.properties").inputStream())
+        // Release signing is optional on purpose: F-Droid builds from source on
+        // its own machine, where keystore.properties does not exist, and signs
+        // the APK itself. Only create the config when the file is there.
+        if (rootProject.file("keystore.properties").exists()) {
+            create("release") {
+                val keystoreProperties = Properties().apply {
+                    load(rootProject.file("keystore.properties").inputStream())
+                }
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                enableV3Signing = true
             }
-            storeFile = file(keystoreProperties.getProperty("storeFile"))
-            keyAlias = keystoreProperties.getProperty("keyAlias")
-            storePassword = keystoreProperties.getProperty("storePassword")
-            keyPassword = keystoreProperties.getProperty("keyPassword")
-            enableV3Signing = true
         }
     }
 
@@ -79,7 +88,7 @@ android {
             isDebuggable = false
             isProfileable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs["release"]
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

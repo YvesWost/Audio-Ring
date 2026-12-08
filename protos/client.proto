@@ -18,6 +18,10 @@ syntax = "proto3";
 
 package io.github.mkckr0.audio_share_app.pb;
 
+// The wire format and the C++ namespace stay as they are; only the Java/Kotlin
+// generated package follows the application ID of this fork.
+option java_package = "io.github.yveswost.audioring.pb";
+
 message AudioFormat
 {
    enum Encoding {

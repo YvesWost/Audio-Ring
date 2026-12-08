@@ -16,12 +16,12 @@ Audio Ring turns the devices you already own into each other's speakers and micr
 
 Every send and receive page, on the Windows GUI and in the Android app, carries a live **sound string chart**: the trace scrolls left as time passes, its height is the loudness in dB, and its colour is the pitch (blue for low, red for high, auto-scaled so the current pitch span fills the colour range). Silence is drawn in grey. You can see at a glance whether audio is really moving and what it sounds like, without listening.
 
-**What's new in 0.5.2**
+**What's new in 0.5.3**
 
-- The project is now named **Audio Ring**, with its own repository, issue tracker and release channel.
-- Live sound string charts on all four session pages (Windows capture/playback, Android listen/receive).
-- The automatic update check is disabled by default; the manual "Check update" button remains.
-- Protocol v2 and the duplex/parallel-role session model introduced in 0.5.x are unchanged; 0.4.x and 0.5.x are **not** wire-compatible, so upgrade both ends together.
+- New ring launcher icon, and the same artwork is now used for the notification glyph.
+- The Android package is now `io.github.yveswost.audioring`, so the app installs beside an older audio-share install once; settings are not carried over to the new package.
+- The in-app update check is removed from the F-Droid build, which gets its updates from F-Droid itself. GitHub builds keep the manual check.
+- Windows and Linux sidecars and protocol v2 are unchanged; 0.4.x and 0.5.x are **not** wire-compatible, so upgrade both ends together.
 
 Audio Ring is inherited from [mkckr0/audio-share](https://github.com/mkckr0/audio-share); the inheritance statement and upstream links are kept at the [bottom of this page](#inherited-project).
 
@@ -60,7 +60,11 @@ The about dialog lists the version, the home page of this repository and the inh
 
 ## Usage for Android
 
-Install the APK from the [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest). The package name is unchanged from upstream, so an existing audio-share install upgrades in place. The app has three pages, reached from the bottom bar: **Listen**, **Receive** and **Settings**. Listen and Receive are independent switches and can both be on.
+Install the APK from the [latest release](https://github.com/YvesWost/Audio-Ring/releases/latest). The Android package is `io.github.yveswost.audioring`, so this build installs beside an older audio-share install once; settings are not carried over to the new package.
+
+Two channels exist and they cannot be mixed: the GitHub APK is signed with the project key, the F-Droid build is signed by F-Droid. Pick one, and uninstall the other before switching, otherwise the installer refuses the update because the signatures differ.
+
+The app has three pages, reached from the bottom bar: **Listen**, **Receive** and **Settings**. Listen and Receive are independent switches and can both be on.
 
 **Listen** serves receivers and sends this phone's microphone or device audio. Turning it on starts a foreground service, so the session survives screen-off; the microphone needs the RECORD_AUDIO permission, device audio uses MediaProjection (Android 10+, with the usual screen-capture consent).
 
@@ -260,4 +264,4 @@ Audio Ring is a fork of **[mkckr0/audio-share](https://github.com/mkckr0/audio-s
 - Upstream F-Droid listing: <https://f-droid.org/packages/io.github.mkckr0.audio_share_app>
 - Upstream SourceForge downloads: <https://sourceforge.net/projects/audio-share/files>
 
-The Android package name (`io.github.mkckr0.audio_share_app`) is kept so existing installs upgrade in place.
+The Android package name is `io.github.yveswost.audioring`, deliberately different from the upstream `io.github.mkckr0.audio_share_app`: F-Droid requires a fork to carry its own application ID, and two builds of the same ID cannot coexist under different signing keys.
