@@ -243,7 +243,7 @@ fun SettingsScreen() {
             )
             Preference(
                 icon = R.drawable.github_mark,
-                title = context.getString(R.string.label_inherited_project),
+                title = context.getString(R.string.label_upstream_project),
                 summary = stringResource(R.string.upstream_project_url),
                 intent = rememberIntent(
                     android.content.Intent.ACTION_VIEW,
