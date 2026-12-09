@@ -208,7 +208,7 @@ BEGIN
             VALUE "FileDescription", "Audio Ring Server"
             VALUE "FileVersion", "0.5.3.0"
             VALUE "LegalCopyright", "Copyright © 2022-2024 mkckr0, 2026 YvesWost. Apache-2.0."
-            VALUE "OriginalFilename", "AudioShareServer.exe"
+            VALUE "OriginalFilename", "AudioRingGUI.exe"
             VALUE "ProductName", "Audio Ring"
             VALUE "ProductVersion", "0.5.3"
         END

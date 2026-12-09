@@ -19,7 +19,7 @@ Every page shows a live **sound string chart**: it scrolls with time, its height
 | Where | How |
 |---|---|
 | Android | [GitHub release APK](https://github.com/YvesWost/Audio-Ring/releases/latest), or F-Droid once the listing is published |
-| Windows | `AudioShareServer.exe` (GUI) or `audio-share-server-cmd-windows.zip` (console) from the release page |
+| Windows | `AudioRingGUI.exe` (GUI) or `audio-share-server-cmd-windows.zip` (console) from the release page |
 | Linux | `audio-share-server-cmd-linux.tar.gz` from the release page; PipeWire, capture only |
 
 The Android package is `io.github.yveswost.audioring`, deliberately different from the upstream `io.github.mkckr0.audio_share_app`: F-Droid requires a fork to carry its own application ID. Consequences worth knowing:
@@ -43,7 +43,7 @@ The quick settings tile cannot start playback straight from the background; turn
 
 ## Windows GUI
 
-Run `AudioShareServer.exe`, then:
+Run `AudioRingGUI.exe`, then:
 
 1. Tick the legs you want in **Mode**: Listen waits on the chosen host/port, Connect dials a peer and reconnects on its own. Both can run at once toward different endpoints.
 2. Pick the send **Source** (system audio, microphone, virtual cable, or off) and tick **Receive audio** if this end should play what arrives.
