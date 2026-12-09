@@ -3,7 +3,9 @@ case $1 in
         cat VERSION
         ;;
     '-c')
-        cat VERSION | awk -F '.' '{print 1000000 * $1 + 1000 * $2 + $3}'
+        # versionCode lives as a literal in app/build.gradle.kts; read it there
+        # so VERSION and the changelog file name cannot drift apart.
+        sed -n 's/.*versionCode *= *\([0-9][0-9]*\).*/\1/p' android-app/app/build.gradle.kts | head -1
         ;;
     *)
         echo 'error arg'

@@ -51,7 +51,7 @@
     <string name="label_issues">议题</string>
     <string name="label_report_a_bug">报告错误或请求新特性</string>
     <string name="label_version">版本</string>
-    <string name="label_inherited_project">继承项目</string>
+    <string name="label_upstream_project">上游项目</string>
     <!-- Update Worker -->
     <string name="label_no_update">无更新</string>
     <string name="label_has_an_update_1">有更新，但无 APK</string>

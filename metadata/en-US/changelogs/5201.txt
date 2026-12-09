@@ -1,0 +1,3 @@
+New ring launcher icon, used for the notification glyph as well.
+Android package renamed to io.github.yveswost.audioring: it installs beside the old app once, and settings do not carry over.
+The in-app update check is removed from this build; F-Droid ships the updates.

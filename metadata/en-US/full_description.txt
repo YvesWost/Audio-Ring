@@ -1,4 +1,14 @@
-Audio Ring shares audio between your devices over the network: your phone can be the speaker of your computer, your computer can be the speaker of your phone, and both directions can stream at once. (You needn't buy a new speaker😄.)
+Audio Ring shares audio between your devices over the network: your phone can be the speaker of your computer, your computer can be the speaker of your phone, and both directions can stream at once.
+
+Every session is a plain IP connection between the two ends you set up yourself. Nothing goes through a server, there is no account, no advertising and no analytics, and this build carries no update check of its own: F-Droid delivers the updates.
+
+Permissions, and why they are asked:
+- Microphone: capture your own microphone while Listen is on.
+- Screen capture (MediaProjection): capture the device audio on Android 10 and later; the system consent dialog appears each time it starts.
+- Battery optimisation: keep a long session alive; optional, and the app works without it.
+- Notifications and foreground services: keep playback and capture running while the screen is off.
+
+The Windows and Linux sidecars live in the same project and speak the same protocol; Android alone is not enough to make a session.
 
 Project home: <a href="https://github.com/YvesWost/Audio-Ring">https://github.com/YvesWost/Audio-Ring</a>
-Inherited from <a href="https://github.com/mkckr0/audio-share">mkckr0/audio-share</a>.
+Upstream: <a href="https://github.com/mkckr0/audio-share">mkckr0/audio-share</a>.
