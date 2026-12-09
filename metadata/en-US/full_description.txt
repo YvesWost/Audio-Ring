@@ -11,4 +11,4 @@ Permissions, and why they are asked:
 The Windows and Linux sidecars live in the same project and speak the same protocol; Android alone is not enough to make a session.
 
 Project home: <a href="https://github.com/YvesWost/Audio-Ring">https://github.com/YvesWost/Audio-Ring</a>
-Inherited from <a href="https://github.com/mkckr0/audio-share">mkckr0/audio-share</a>.
+Upstream: <a href="https://github.com/mkckr0/audio-share">mkckr0/audio-share</a>.

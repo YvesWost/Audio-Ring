@@ -102,7 +102,7 @@ BEGIN
     CONTROL         "Home Page",IDC_MFCLINK1,"MfcLink",WS_TABSTOP,36,98,60,10
     LTEXT           "Version:",IDC_STATIC,110,45,28,12
     LTEXT           "0.0.1",IDC_STATIC_VERSION,141,45,75,11
-    LTEXT           "Inherited project",IDC_STATIC,7,121,70,8,SS_CENTERIMAGE
+    LTEXT           "Upstream project",IDC_STATIC,7,121,70,8,SS_CENTERIMAGE
     CONTROL         "mkckr0/audio-share",IDC_MFCLINK2,"MfcLink",WS_TABSTOP,80,121,110,10
 END
 
