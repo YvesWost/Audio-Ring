@@ -189,8 +189,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,5,2,0
- PRODUCTVERSION 0,5,2,0
+ FILEVERSION 0,5,3,0
+ PRODUCTVERSION 0,5,3,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -206,11 +206,11 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription", "Audio Ring Server"
-            VALUE "FileVersion", "0.5.2.0"
+            VALUE "FileVersion", "0.5.3.0"
             VALUE "LegalCopyright", "Copyright © 2022-2024 mkckr0, 2026 YvesWost. Apache-2.0."
             VALUE "OriginalFilename", "AudioShareServer.exe"
             VALUE "ProductName", "Audio Ring"
-            VALUE "ProductVersion", "0.5.2"
+            VALUE "ProductVersion", "0.5.3"
         END
     END
     BLOCK "VarFileInfo"

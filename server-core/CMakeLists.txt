@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20.0)
 
 project(audio-ring
-	VERSION 0.5.2
+	VERSION 0.5.3
 	HOMEPAGE_URL "https://github.com/YvesWost/Audio-Ring"
 )
 
