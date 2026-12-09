@@ -72,16 +72,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // create notification channel
+        // The "Update" channel belongs to the in-app updater. Builds without the
+        // updater (F-Droid) must not leave a channel that never fires, so drop it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager =
                 getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                Channel.UPDATE.id,
-                Channel.UPDATE.title,
-                Channel.UPDATE.importance
-            )
-            notificationManager.createNotificationChannel(channel)
+            if (BuildConfig.SELF_UPDATE) {
+                val channel = NotificationChannel(
+                    Channel.UPDATE.id,
+                    Channel.UPDATE.title,
+                    Channel.UPDATE.importance
+                )
+                notificationManager.createNotificationChannel(channel)
+            } else {
+                notificationManager.deleteNotificationChannel(Channel.UPDATE.id)
+            }
         }
 
         // request permissions
